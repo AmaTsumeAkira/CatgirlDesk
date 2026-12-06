@@ -75,3 +75,7 @@ cd android_apk && bash build_apk.sh
 
 ## 安全说明
 - `config.json`、签名私钥 `*.keystore`、个人记忆 `memory/`、个人笔记 `notes/` 及运行期数据均已列入 `.gitignore`，仓库仅保留源码与通用模板 `config.example.json`。
+
+## 开源协议（禁止商用）
+- 本项目采用 **[CC BY-NC-SA 4.0](LICENSE)**（署名-非商业性使用-相同方式共享 4.0 国际许可协议）开源。
+- **仅限个人学习、交流与非商业用途**；禁止任何形式的商业售卖、倒卖打包、有偿代装或未授权商业集成。如需商业授权，请联系作者。
