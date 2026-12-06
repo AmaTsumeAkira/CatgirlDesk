@@ -17,6 +17,9 @@
 ### 3. 季节主题与 WebGL 飘雪粒子（24 节气联动）
 ![冬日雪夜主题](docs/screenshots/winter_snow_theme.jpg)
 
+### 4. 双栏分屏控制台模式（左半互动立绘 · 右半全能仪表盘）
+![双栏分屏控制台](docs/screenshots/split_dashboard.jpg)
+
 ---
 
 ## 跨设备兼容性
