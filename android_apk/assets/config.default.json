@@ -1,0 +1,22 @@
+{
+  "port": 8080,
+  "deepseek_api_key": "",
+  "deepseek_base_url": "https://api.deepseek.com",
+  "deepseek_model": "deepseek-flash",
+  "vision_api_key": "",
+  "vision_base_url": "https://api.deepseek.com",
+  "vision_model": "deepseek-flash",
+  "mimo_api_key": "",
+  "mimo_base_url": "https://api.xiaomimimo.com/v1",
+  "mimo_tts_model": "mimo-v2.5-tts",
+  "default_voice": "ds_stella",
+  "city_fallback": {
+    "name": "北京",
+    "lat": 39.9042,
+    "lon": 116.4074
+  },
+  "countdowns": [
+    {"id": "newyear", "label": "新年", "month": 1, "day": 1},
+    {"id": "national", "label": "国庆", "month": 10, "day": 1}
+  ]
+}

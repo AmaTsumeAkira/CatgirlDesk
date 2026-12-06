@@ -1,0 +1,3884 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>小鱼 · AI 桌面伴侣</title>
+  <style>
+    :root {
+      --glow: rgba(96, 188, 255, 0.55);
+      --glow-warm: rgba(255, 214, 130, 0.45);
+      --border: rgba(168, 222, 255, 0.42);
+      --glass: rgba(14, 28, 60, 0.38);
+      --glass-strong: rgba(16, 34, 72, 0.52);
+      --accent: #8ad4ff;
+      --gold: #ffe08a;
+      --mint: #4ef0b8;
+      --pink: #ff85c0;
+    }
+    body.theme-gemini {
+      --glow: rgba(196, 138, 255, 0.62);
+      --border: rgba(218, 178, 255, 0.46);
+      --glass: rgba(34, 18, 66, 0.42);
+      --glass-strong: rgba(42, 22, 78, 0.56);
+      --accent: #deb4ff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: #050814;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+      user-select: none;
+    }
+
+    /* Background starry window */
+    #bgLayer {
+      position: fixed; inset: -18px;
+      background-image: url('/static/assets/bg_deepseek.jpg');
+      background-size: cover;
+      background-position: center bottom;
+      transition: background-image 0.5s ease, filter 0.8s ease, transform 0.14s ease-out;
+      will-change: transform;
+      z-index: 0;
+    }
+    #offlineBadge {
+      position: fixed;
+      top: 12px;
+      right: 16px;
+      z-index: 26;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(180, 48, 62, 0.82);
+      border: 1px solid rgba(255, 190, 198, 0.45);
+      color: #fff3f5;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+    #offlineBadge.show { display: inline-flex; }
+    body.theme-gemini #bgLayer { background-image: url('/static/assets/bg_gemini.jpg'); }
+    body.mode-split #bgLayer { background-image: url('/static/assets/bg_split_twilight.jpg'); background-position: left center; }
+    body.bg-twilight #bgLayer { background-image: url('/static/assets/bg_split_twilight.jpg') !important; background-position: left center; }
+    body.bg-daylight #bgLayer { background-image: url('/static/assets/bg_daylight.jpg') !important; background-position: left center; }
+    body.bg-winter-snow #bgLayer { background-image: url('/static/assets/bg_winter_snow.jpg') !important; background-position: left center; }
+    body.bg-autumn-maple #bgLayer { background-image: url('/static/assets/bg_autumn_maple.jpg') !important; background-position: left center; }
+    body.bg-sky-garden #bgLayer { background-image: url('/static/assets/bg_sky_garden.jpg') !important; background-position: center center; }
+    body.bg-daylight .split-panel::before,
+    body.bg-winter-snow .split-panel::before,
+    body.bg-autumn-maple .split-panel::before,
+    body.bg-sky-garden .split-panel::before {
+      background:
+        radial-gradient(circle at 88% 12%, rgba(92, 188, 255, 0.18), transparent 44%),
+        linear-gradient(90deg,
+          rgba(16, 36, 72, 0.00) 0%,
+          rgba(16, 36, 72, 0.32) 14%,
+          rgba(14, 32, 66, 0.66) 26%,
+          rgba(12, 26, 56, 0.76) 44%,
+          rgba(10, 22, 48, 0.82) 100%);
+    }
+    body.dim-mode #stage, body.dim-mode #splitView, body.dim-mode .brand-bar, body.dim-mode .quick-dock, body.dim-mode .mascot-corner { opacity: 0.08; }
+    body.dim-mode #bgLayer { filter: brightness(0.12); }
+    body.night-dim #bgLayer { filter: brightness(0.55) saturate(0.85); }
+    body.night-dim .char-vid { opacity: 0.78; }
+
+    /* Mode toggle visibility */
+    body.mode-split #stage,
+    body.mode-split .quick-dock,
+    body.mode-split .mascot-corner,
+    body.mode-split .sparkles { display: none; }
+    body:not(.mode-split) #splitView { display: none; }
+
+    /* Subtle floating stardust overlay */
+    .sparkles {
+      position: fixed; inset: 0; pointer-events: none; z-index: 2;
+      background-image:
+        radial-gradient(2px 2px at 18% 28%, rgba(255, 232, 165, 0.85), transparent),
+        radial-gradient(1.5px 1.5px at 26% 18%, rgba(160, 224, 255, 0.9), transparent),
+        radial-gradient(2px 2px at 78% 15%, rgba(255, 232, 165, 0.8), transparent),
+        radial-gradient(1.5px 1.5px at 84% 46%, rgba(160, 224, 255, 0.85), transparent),
+        radial-gradient(2px 2px at 66% 74%, rgba(255, 232, 165, 0.75), transparent);
+      animation: twinkle 4.5s ease-in-out infinite alternate;
+    }
+    @keyframes twinkle {
+      0% { opacity: 0.45; }
+      100% { opacity: 1; }
+    }
+
+    /* Hardware-decoded H.264 stacked-alpha WebGL character canvas (zero CPU VP9 soft-decode, zero drop-shadow blur) */
+    .char-vid {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      height: 90vh;
+      width: auto;
+      max-width: none;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.28s ease, left 0.45s cubic-bezier(0.22, 1, 0.36, 1), bottom 0.45s ease, height 0.45s ease;
+      z-index: 3;
+    }
+    body.mode-split .char-vid {
+      left: 28%;
+      bottom: -2px;
+      height: 92vh;
+      max-width: none;
+    }
+    .char-vid.active {
+      opacity: 1;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    .hw-vid-src {
+      position: fixed;
+      left: -4px;
+      top: -4px;
+      width: 2px;
+      height: 2px;
+      opacity: 0.001;
+      pointer-events: none;
+    }
+    #weatherCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 2;
+    }
+    #voiceAura {
+      position: fixed;
+      bottom: -8vh;
+      left: 50%;
+      width: 64vh;
+      height: 64vh;
+      transform: translateX(-50%) scale(0.92);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(110, 215, 255, 0.42) 0%, rgba(125, 165, 255, 0.16) 42%, rgba(90, 150, 255, 0) 72%);
+      pointer-events: none;
+      opacity: 0.08;
+      z-index: 2;
+      will-change: transform, opacity;
+      transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    body.mode-split #voiceAura {
+      left: 28%;
+    }
+    body.theme-gemini #voiceAura {
+      background: radial-gradient(circle, rgba(205, 145, 255, 0.44) 0%, rgba(165, 115, 255, 0.16) 42%, rgba(140, 90, 255, 0) 72%);
+    }
+    .wave-bars.fft-live span {
+      animation: none !important;
+      transition: transform 0.05s linear;
+    }
+
+    /* Top-left clean integrated brand + mic bar */
+    .brand-bar {
+      position: fixed;
+      top: 10px; left: 18px;
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: opacity 0.8s ease;
+    }
+    .brand-btn {
+      display: none !important;
+    }
+    .brand-sep {
+      display: none;
+    }
+    .mic-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(12, 24, 52, 0.74);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 11.5px;
+      color: #e6f2ff;
+      white-space: nowrap;
+      box-shadow: 0 0 12px rgba(72, 168, 255, 0.22);
+    }
+    .mic-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--mint);
+      box-shadow: 0 0 8px var(--mint);
+      animation: pulse 1.8s infinite;
+    }
+    .mic-pill.awake {
+      border-color: var(--pink);
+      box-shadow: 0 0 16px rgba(255, 133, 192, 0.65);
+    }
+    .mic-pill.awake .mic-dot { background: var(--pink); box-shadow: 0 0 10px var(--pink); }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.55; }
+    }
+
+    /* Main airy 3-column layout matching reference proportions */
+    #stage {
+      position: relative;
+      z-index: 6;
+      width: 100%; height: 100%;
+      display: grid;
+      grid-template-columns: 24.5% 50% 25.5%;
+      padding: 50px 18px 56px;
+      gap: 6px;
+      pointer-events: none;
+      transition: transform 1.2s ease, opacity 0.8s ease;
+    }
+    .col {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 11px;
+      min-height: 0;
+    }
+    .col-right {
+      justify-content: flex-start;
+      gap: 12px;
+      padding-top: 0;
+    }
+    .col > * { pointer-events: auto; }
+
+    /* LEFT TOP: Frameless glowing italic clock with golden starry orbit arc */
+    .hero-clock {
+      position: relative;
+      padding: 2px 4px 6px 6px;
+      cursor: pointer;
+    }
+    .hero-time {
+      font-size: 46px;
+      font-weight: 800;
+      font-style: italic;
+      letter-spacing: 1px;
+      line-height: 1.0;
+      color: #ffffff;
+      text-shadow:
+        0 3px 14px rgba(8, 20, 48, 0.78),
+        0 0 20px rgba(126, 206, 255, 0.58);
+      font-variant-numeric: tabular-nums;
+    }
+    .hero-date {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      color: rgba(246, 251, 255, 0.98);
+      margin-top: 6px;
+      padding: 2.5px 11px;
+      border-radius: 999px;
+      background: rgba(12, 28, 62, 0.72);
+      border: 1px solid rgba(190, 232, 255, 0.42);
+      letter-spacing: 0.8px;
+      box-shadow: 0 4px 12px rgba(4, 10, 28, 0.28);
+    }
+    .clock-arc {
+      position: absolute;
+      left: -4px;
+      top: 4px;
+      width: 178px;
+      height: 76px;
+      pointer-events: none;
+      animation: twinkle 3.6s ease-in-out infinite alternate;
+    }
+
+    /* Luminous organic floating starry-glass cards (staggered, asymmetrical, weightless!) */
+    @keyframes cardFloatA {
+      0%, 100% { transform: translateY(0px) rotate(-0.8deg); }
+      50%      { transform: translateY(-2.5px) rotate(-0.4deg); }
+    }
+    @keyframes cardFloatB {
+      0%, 100% { transform: translateY(0px) rotate(0.7deg); }
+      50%      { transform: translateY(-2.5px) rotate(0.3deg); }
+    }
+    .soft-card {
+      position: relative;
+      overflow: visible;
+      background: linear-gradient(140deg,
+        rgba(34, 78, 148, 0.72) 0%,
+        rgba(14, 34, 74, 0.80) 54%,
+        rgba(40, 88, 162, 0.68) 100%);
+      border: 1px solid rgba(190, 234, 255, 0.56);
+      border-radius: 20px;
+      padding: 10px 14px 11px;
+      box-shadow:
+        0 12px 26px rgba(4, 10, 28, 0.36),
+        0 0 22px rgba(100, 190, 255, 0.24),
+        inset 0 1px 1px rgba(255, 255, 255, 0.48),
+        inset 0 -1px 10px rgba(116, 198, 255, 0.16);
+      cursor: pointer;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .soft-card::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 10%; right: 20%;
+      height: 1.5px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.78), rgba(255, 230, 165, 0.45), transparent);
+      pointer-events: none;
+    }
+    .soft-card:active { transform: scale(0.96) !important; }
+    .weather-card {
+      width: 100%;
+      margin-left: 0;
+      border-radius: 20px;
+      background:
+        radial-gradient(circle at 10% 94%, rgba(255, 208, 118, 0.24), transparent 54%),
+        radial-gradient(circle at 92% 10%, rgba(164, 226, 255, 0.20), transparent 48%),
+        linear-gradient(145deg, rgba(20, 50, 104, 0.78) 0%, rgba(12, 30, 68, 0.86) 60%, rgba(26, 62, 122, 0.76) 100%);
+    }
+    .power-card {
+      width: 100%;
+      margin-left: 0;
+      border-radius: 20px;
+      background:
+        radial-gradient(circle at 88% 88%, rgba(78, 240, 184, 0.22), transparent 52%),
+        radial-gradient(circle at 10% 10%, rgba(132, 210, 255, 0.18), transparent 46%),
+        linear-gradient(145deg, rgba(20, 50, 104, 0.78) 0%, rgba(12, 30, 68, 0.86) 60%, rgba(26, 62, 122, 0.76) 100%);
+    }
+    .countdown-card {
+      width: 100%;
+      margin-left: auto;
+      padding: 10px 15px 12px;
+      border-radius: 20px;
+      background:
+        radial-gradient(circle at 92% 92%, rgba(255, 214, 130, 0.24), transparent 50%),
+        radial-gradient(circle at 10% 14%, rgba(150, 214, 255, 0.20), transparent 46%),
+        linear-gradient(145deg, rgba(20, 50, 104, 0.78) 0%, rgba(12, 30, 68, 0.86) 60%, rgba(26, 62, 122, 0.76) 100%);
+    }
+    .hud-mini-pill {
+      font-size: 9.5px;
+      font-weight: 600;
+      padding: 1.5px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(206, 236, 255, 0.28);
+      color: rgba(238, 248, 255, 0.94);
+      white-space: nowrap;
+    }
+    .hud-bar {
+      position: absolute;
+      left: 12px; right: 12px; bottom: 0;
+      height: 2.5px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .hud-bar > i {
+      display: block;
+      height: 100%;
+      width: 55%;
+      background: linear-gradient(90deg, #5ef2be, #8ad8ff);
+      box-shadow: 0 0 8px rgba(94, 242, 190, 0.72);
+      transition: width 0.6s ease;
+    }
+    .hud-bar.bar-cd > i {
+      width: 74%;
+      background: linear-gradient(90deg, #8ed2ff, #ffe08a);
+      box-shadow: 0 0 8px rgba(255, 224, 138, 0.68);
+    }
+    .cd-arc {
+      position: absolute;
+      right: 2px;
+      bottom: 2px;
+      width: 78px;
+      height: 32px;
+      pointer-events: none;
+      opacity: 0.9;
+    }
+    .card-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      font-size: 11px;
+      color: rgba(236, 246, 255, 0.92);
+      margin-bottom: 4px;
+      white-space: nowrap;
+    }
+    /* Break-out 3D floating starry badges protruding beyond card corners */
+    .hud-breakout {
+      position: absolute;
+      width: 56px;
+      height: 56px;
+      object-fit: contain;
+      pointer-events: none;
+      z-index: 4;
+    }
+    .hud-breakout-tr {
+      right: -13px;
+      top: -20px;
+      transform: rotate(6deg);
+    }
+    .hud-breakout-tl {
+      left: -17px;
+      top: -17px;
+      transform: rotate(-7deg);
+    }
+    .weather-card .card-row-top,
+    .power-card .card-row-top {
+      padding-right: 36px;
+    }
+    .balance-pill {
+      overflow: visible;
+      padding-left: 44px !important;
+    }
+    .countdown-card {
+      padding-left: 40px !important;
+    }
+    .col {
+      gap: 16px;
+    }
+    .col-right {
+      gap: 16px;
+    }
+    .dock-ic-img {
+      width: 18px;
+      height: 18px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+    .row-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .card-big {
+      font-size: 23px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      line-height: 1.12;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.32);
+    }
+    .power-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2.5px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      background: rgba(58, 224, 168, 0.20);
+      border: 1px solid rgba(102, 246, 198, 0.65);
+      color: #a4ffe0;
+      box-shadow: 0 0 10px rgba(78, 240, 184, 0.22);
+      white-space: nowrap;
+    }
+
+    /* RIGHT TOP: Staggered Jewel-like Floating Balance Capsule */
+    .balance-pill {
+      position: relative;
+      width: 100%;
+      margin-left: auto;
+      margin-right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 9px;
+      border-radius: 20px;
+      padding: 9px 15px;
+      background:
+        radial-gradient(circle at 18% 20%, rgba(140, 214, 255, 0.24), transparent 54%),
+        radial-gradient(circle at 88% 82%, rgba(255, 214, 128, 0.24), transparent 52%),
+        linear-gradient(145deg, rgba(20, 50, 104, 0.80), rgba(12, 30, 68, 0.86));
+      border: 1px solid rgba(255, 228, 152, 0.68);
+      box-shadow:
+        0 10px 24px rgba(4, 10, 28, 0.34),
+        0 0 20px rgba(255, 214, 130, 0.20),
+        inset 0 1px 1px rgba(255, 255, 255, 0.42);
+      cursor: pointer;
+    }
+    .balance-pill::after {
+      content: "";
+      position: absolute;
+      top: -5px; right: 16px;
+      width: 10px; height: 10px;
+      background: radial-gradient(circle, #fff8d6 0%, #ffe08a 45%, transparent 72%);
+      border-radius: 50%;
+      box-shadow: 0 0 12px #ffe08a;
+      pointer-events: none;
+    }
+    .bal-center { flex: 1; min-width: 0; }
+    .bal-label { font-size: 10px; color: rgba(238, 246, 255, 0.86); line-height: 1.1; letter-spacing: 0.4px; }
+    .bal-num {
+      font-size: 21px;
+      font-weight: 800;
+      color: var(--gold);
+      line-height: 1.12;
+      text-shadow: 0 0 16px rgba(255, 216, 110, 0.58);
+      font-variant-numeric: tabular-nums;
+    }
+    .bal-cur {
+      font-size: 10px;
+      color: #ffe8a8;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 224, 138, 0.14);
+      border: 1px solid rgba(255, 224, 138, 0.36);
+    }
+
+    /* RIGHT MID: Countdown card */
+    .cd-sub {
+      font-size: 10.5px;
+      color: rgba(228, 242, 255, 0.86);
+      margin-top: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* RIGHT BOTTOM: Luminous Pointed Speech Bubble with REAL visible left tail! */
+    .speech-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 7px;
+      padding-left: 10px;
+    }
+    .speech-bubble {
+      position: relative;
+      overflow: visible;
+      width: 100%;
+      background: linear-gradient(135deg,
+        rgba(24, 62, 124, 0.82) 0%,
+        rgba(14, 36, 78, 0.86) 60%,
+        rgba(30, 74, 142, 0.78) 100%);
+      border: 1.2px solid rgba(196, 236, 255, 0.72);
+      border-radius: 20px;
+      padding: 9px 13px;
+      box-shadow:
+        0 6px 22px rgba(4, 10, 28, 0.34),
+        0 0 18px rgba(114, 202, 255, 0.28),
+        inset 0 1px 1px rgba(255, 255, 255, 0.42);
+      cursor: pointer;
+      transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .speech-bubble.bubble-hidden {
+      opacity: 0;
+      transform: translateY(6px) scale(0.95);
+      pointer-events: none;
+    }
+    .speech-tail {
+      position: absolute;
+      left: -12px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 13px;
+      height: 16px;
+      pointer-events: none;
+    }
+    .speech-text {
+      font-size: 12px;
+      line-height: 1.48;
+      color: #ffffff;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      max-height: 108px;
+      overflow-y: auto;
+    }
+    .state-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: rgba(232, 246, 255, 0.96);
+      padding: 3px 11px;
+      border-radius: 999px;
+      background: rgba(14, 34, 72, 0.76);
+      border: 1px solid rgba(176, 224, 255, 0.44);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+    }
+    .state-hint.is-active {
+      border-color: rgba(118, 245, 202, 0.85);
+      background: rgba(16, 56, 86, 0.86);
+      box-shadow: 0 0 14px rgba(102, 242, 198, 0.45);
+    }
+    .state-dot {
+      width: 6.5px; height: 6.5px; border-radius: 50%;
+      background: #7ce2ff;
+      box-shadow: 0 0 8px #7ce2ff;
+    }
+    .state-hint.is-active .state-dot {
+      background: #6effcb;
+      box-shadow: 0 0 10px #6effcb;
+      animation: pulse 1.2s infinite;
+    }
+
+    /* Single adorable Q-chibi mascot sitting cleanly in bottom-left open space */
+    .mascot-corner {
+      position: fixed;
+      left: 14px;
+      bottom: 8px;
+      width: 72px;
+      height: 72px;
+      z-index: 14;
+      cursor: pointer;
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.8s ease;
+    }
+    .mascot-corner:active { transform: scale(1.14) rotate(-6deg); }
+
+    /* Bottom translucent glowing control dock */
+    .quick-dock {
+      position: fixed;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: linear-gradient(180deg, rgba(22, 50, 98, 0.82), rgba(12, 28, 62, 0.88));
+      border: 1px solid rgba(182, 230, 255, 0.55);
+      border-radius: 999px;
+      padding: 4px 12px;
+      box-shadow:
+        0 6px 24px rgba(4, 10, 28, 0.42),
+        0 0 18px rgba(100, 188, 255, 0.22),
+        inset 0 1px 1px rgba(255, 255, 255, 0.32);
+      white-space: nowrap;
+      transition: opacity 0.8s ease;
+    }
+    .dock-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: #eef6ff;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.2s ease;
+    }
+    .dock-btn.active {
+      background: linear-gradient(135deg, rgba(132, 206, 255, 0.52), rgba(255, 224, 138, 0.32));
+      border-color: rgba(255, 232, 162, 0.82);
+      color: #fff;
+      box-shadow: 0 0 16px rgba(130, 208, 255, 0.65), 0 0 8px rgba(255, 214, 130, 0.42);
+    }
+    .dock-btn:active { transform: scale(0.95); }
+    .dock-sep {
+      width: 1px; height: 14px;
+      background: rgba(255, 255, 255, 0.22);
+      margin: 0 2px;
+    }
+    .dock-select {
+      background: transparent;
+      border: none;
+      color: var(--gold);
+      font-size: 11px;
+      font-weight: 600;
+      outline: none;
+      max-width: 152px;
+    }
+    .dock-select option { background: #101d3c; color: #fff; }
+
+    .svg-ic {
+      width: 16px; height: 16px;
+      stroke: var(--gold);
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+    .svg-sm {
+      width: 13px; height: 13px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* On-demand Dance Video Modal */
+    #danceOverlay {
+      position: fixed; inset: 0;
+      z-index: 30;
+      background: rgba(4, 6, 16, 0.94);
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    #danceOverlay.show { display: flex; }
+    #danceVideo {
+      max-width: 92%;
+      max-height: 88%;
+      border-radius: 18px;
+      border: 2px solid var(--border);
+      box-shadow: 0 0 36px var(--glow);
+    }
+    .dance-close {
+      position: fixed; top: 12px; right: 16px;
+      background: rgba(20, 28, 56, 0.85);
+      border: 1px solid var(--border);
+      color: #fff; border-radius: 999px;
+      padding: 5px 14px; font-size: 12px; cursor: pointer;
+    }
+    .mode-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(12, 28, 62, 0.72);
+      border: 1px solid rgba(190, 232, 255, 0.42);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #f4f9ff;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(4, 10, 28, 0.28);
+      transition: all 0.2s ease;
+    }
+    .mode-pill:active { transform: scale(0.95); }
+    .gesture-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(12, 28, 62, 0.72);
+      border: 1px solid rgba(168, 224, 255, 0.42);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #dff4ff;
+      white-space: nowrap;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(4, 10, 28, 0.28);
+      transition: opacity 0.35s ease, transform 0.2s ease;
+    }
+    .gesture-pill:active { transform: scale(0.95); }
+    .gesture-pill.idle { opacity: 0.92; }
+
+    /* Gesture Learning Guide Modal (with live practice highlight!) */
+    #gestureModal {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(8, 12, 26, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px 24px;
+    }
+    #gestureModal.show { display: flex; }
+    .gm-panel {
+      width: 100%;
+      max-width: 720px;
+      background: linear-gradient(145deg, rgba(36, 48, 86, 0.90), rgba(24, 24, 48, 0.95));
+      border: 1px solid rgba(186, 228, 255, 0.45);
+      border-radius: 22px;
+      padding: 14px 18px 15px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), 0 0 28px rgba(108, 188, 255, 0.22), inset 0 1px 0 rgba(255,255,255,0.28);
+      color: #f4f8ff;
+    }
+    .gm-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .gm-title {
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .gm-tip {
+      font-size: 11px;
+      font-weight: 500;
+      color: #9ed8ff;
+    }
+    .gm-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .gm-toggle {
+      background: linear-gradient(135deg, rgba(102, 198, 255, 0.36), rgba(255, 218, 138, 0.26));
+      border: 1px solid rgba(255, 224, 138, 0.72);
+      color: #fff;
+      border-radius: 999px;
+      padding: 3.5px 13px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .gm-toggle.is-on {
+      background: rgba(216, 122, 130, 0.36);
+      border-color: rgba(246, 156, 166, 0.75);
+    }
+    .gm-close {
+      background: rgba(255, 255, 255, 0.10);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #fff;
+      border-radius: 999px;
+      padding: 3px 12px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .gm-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .gm-card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(186, 224, 255, 0.16);
+      border-radius: 14px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 4px;
+      transition: all 0.2s ease;
+    }
+    .gm-card.matched {
+      background: linear-gradient(145deg, rgba(102, 198, 255, 0.34), rgba(255, 218, 138, 0.24));
+      border-color: #ffe08a;
+      box-shadow: 0 0 18px rgba(128, 212, 255, 0.55);
+      transform: scale(1.03);
+    }
+    .gm-svg {
+      width: 30px;
+      height: 30px;
+      stroke: #b8e4ff;
+      fill: none;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .gm-card.matched .gm-svg { stroke: #ffe394; }
+    .gm-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .gm-desc {
+      font-size: 10px;
+      line-height: 1.35;
+      color: rgba(226, 240, 255, 0.80);
+    }
+    .gm-tag {
+      font-size: 9.5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(126, 232, 198, 0.16);
+      color: #9effdf;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .gm-card.matched .gm-tag { opacity: 1; }
+
+    /* ============================================================
+       STARRY-OCEAN BUILT-IN SETTINGS CENTER MODAL (内置星海设置中心)
+       ============================================================ */
+    #settingsModal {
+      position: fixed;
+      inset: 0;
+      z-index: 92;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(4, 10, 26, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    #settingsModal.open { display: flex; }
+    .sm-panel {
+      width: min(640px, 90vw);
+      max-height: 86vh;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(155deg, rgba(16, 36, 78, 0.94), rgba(8, 18, 44, 0.96));
+      border: 1px solid rgba(142, 224, 255, 0.45);
+      border-radius: 20px;
+      padding: 14px 18px;
+      color: #eef7ff;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65), 0 0 24px rgba(84, 186, 255, 0.22);
+    }
+    .sm-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding-bottom: 8px; border-bottom: 1px solid rgba(142, 224, 255, 0.18);
+    }
+    .sm-title { font-size: 14.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .sm-tabs { display: flex; gap: 6px; margin: 10px 0 8px; flex-wrap: wrap; }
+    .sm-tab {
+      padding: 4px 11px; border-radius: 999px; font-size: 11px; cursor: pointer;
+      background: rgba(18, 42, 92, 0.6); border: 1px solid rgba(132, 214, 255, 0.24); color: rgba(212, 236, 255, 0.8);
+    }
+    .sm-tab.active {
+      background: linear-gradient(135deg, rgba(46, 140, 230, 0.55), rgba(102, 128, 255, 0.55));
+      border-color: rgba(168, 230, 255, 0.72); color: #fff; font-weight: 600;
+    }
+    .sm-body { flex: 1; overflow-y: auto; padding-right: 2px; }
+    .sm-pane { display: none; }
+    .sm-pane.active { display: block; }
+    .sm-field { margin-bottom: 8px; }
+    .sm-field label { display: flex; justify-content: space-between; font-size: 10.5px; color: rgba(206, 232, 255, 0.78); margin-bottom: 3px; }
+    .sm-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .sm-input {
+      width: 100%; padding: 6px 10px; border-radius: 9px; font-size: 11.5px;
+      background: rgba(6, 14, 34, 0.78); border: 1px solid rgba(132, 214, 255, 0.28);
+      color: #f0f9ff; outline: none;
+    }
+    .sm-input:focus { border-color: rgba(154, 228, 255, 0.72); }
+    .sm-btn {
+      padding: 5px 12px; border-radius: 999px; font-size: 11px; font-weight: 600; cursor: pointer;
+      border: 1px solid rgba(142, 224, 255, 0.42); background: rgba(24, 58, 122, 0.78); color: #eef7ff;
+    }
+    .sm-btn.primary { background: linear-gradient(135deg, #2e8ce6, #5c7cfa); border-color: rgba(186, 234, 255, 0.72); }
+    .sm-btn.danger { background: rgba(116, 28, 48, 0.7); border-color: rgba(255, 142, 158, 0.5); color: #ffc8d0; padding: 4px 8px; }
+    .sm-cd-row { display: grid; grid-template-columns: 1.4fr 54px 54px auto; gap: 6px; margin-bottom: 6px; align-items: center; }
+    .sm-admin-banner {
+      margin-top: 8px; padding: 7px 10px; border-radius: 10px; font-size: 10.5px;
+      background: rgba(18, 56, 108, 0.52); border: 1px dashed rgba(132, 214, 255, 0.42);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .sm-admin-url { color: #ffe39b; font-family: ui-monospace, monospace; font-weight: 600; font-size: 11px; }
+    .sm-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding-top: 8px; margin-top: 6px; border-top: 1px solid rgba(142, 224, 255, 0.16);
+    }
+    .sm-msg { font-size: 11px; color: #8cffd4; }
+    .settings-pill {
+      padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      color: rgba(232, 246, 255, 0.94); background: rgba(12, 26, 62, 0.74);
+      border: 1px solid rgba(132, 214, 255, 0.42); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex-shrink: 0;
+      box-shadow: 0 0 10px rgba(84, 186, 255, 0.25);
+    }
+    .settings-pill:active { transform: scale(0.94); }
+    #micPill { display: none !important; }
+
+    /* ============================================================
+       MODE 2: EDITORIAL SPLIT-PANEL MODE (分屏杂志模式)
+       ============================================================ */
+    #splitView {
+      position: fixed;
+      inset: 0;
+      z-index: 6;
+      pointer-events: none;
+      transition: opacity 0.8s ease;
+    }
+    #splitView > * { pointer-events: auto; }
+
+    /* Starry-Ocean Luminous Speech Bubble (exact 2.07:1 natural aspect ratio -> zero distortion) */
+    .split-bubble {
+      position: fixed;
+      z-index: 8;
+      top: 9.5%;
+      left: 31.6%;
+      width: 214px;
+      height: 103px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 26px 20px 26px;
+      cursor: pointer;
+      background: url('/static/assets/ui/deepseek_dialogue.webp') center / 100% 100% no-repeat;
+      filter: drop-shadow(0 8px 20px rgba(6, 14, 38, 0.55)) drop-shadow(0 0 12px rgba(102, 206, 255, 0.28));
+      transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .split-bubble.bubble-hidden {
+      opacity: 0;
+      transform: translateY(8px) scale(0.92);
+      pointer-events: none;
+    }
+    .split-bubble:active { transform: scale(0.96); }
+    .split-bubble-text {
+      position: relative;
+      z-index: 1;
+      color: #f2f9ff;
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 500;
+      line-height: 1.46;
+      letter-spacing: 0.3px;
+      text-shadow: 0 1px 8px rgba(4, 12, 34, 0.85);
+      max-height: 66px;
+      overflow-y: auto;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+    }
+
+    /* Starry-Ocean Top Bar Pills in Split Mode (pure CSS luminous glass -> zero stretching!) */
+    body.mode-split .brand-bar {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      gap: 5px;
+      padding: 0;
+    }
+    body.mode-split .brand-sep { display: none; }
+    body.mode-split .brand-btn {
+      padding: 4px 10px 4px 8px;
+      font-size: 12px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(16, 38, 86, 0.72), rgba(28, 62, 130, 0.48));
+      border: 1px solid rgba(142, 220, 255, 0.42);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 12px rgba(72, 178, 255, 0.28);
+      text-shadow: 0 1px 8px rgba(4, 14, 38, 0.85);
+    }
+    body.mode-split .mic-pill {
+      padding: 4px 10px;
+      font-size: 11px;
+      background: linear-gradient(135deg, rgba(12, 42, 82, 0.78), rgba(20, 74, 126, 0.56));
+      border: 1px solid rgba(114, 232, 255, 0.52);
+      box-shadow: inset 0 1px 0 rgba(210, 248, 255, 0.28), 0 0 14px rgba(64, 206, 255, 0.30);
+    }
+    body.mode-split .mode-pill {
+      padding: 4px 10px;
+      font-size: 11px;
+      background: linear-gradient(135deg, rgba(22, 34, 84, 0.78), rgba(46, 62, 136, 0.58));
+      border: 1px solid rgba(154, 198, 255, 0.48);
+      box-shadow: inset 0 1px 0 rgba(220, 236, 255, 0.24), 0 0 12px rgba(102, 152, 255, 0.28);
+    }
+    body.mode-split .gesture-pill {
+      padding: 4px 9px;
+      font-size: 11px;
+      background: rgba(12, 26, 62, 0.72);
+      border: 1px solid rgba(132, 214, 255, 0.38);
+      box-shadow: 0 0 10px rgba(84, 186, 255, 0.22);
+    }
+
+    /* Right 47% Deep Starry-Ocean Panel with Seamless Feathered Mist */
+    .split-panel {
+      position: fixed;
+      z-index: 4;
+      top: 0; right: 0;
+      width: 47%;
+      height: 100%;
+      background: transparent;
+      padding: 12px 18px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      color: #eef7ff;
+      isolation: isolate;
+    }
+    .split-panel::before {
+      content: "";
+      position: absolute;
+      top: 0; right: 0; bottom: 0;
+      left: -84px;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 88% 12%, rgba(92, 188, 255, 0.20), transparent 44%),
+        radial-gradient(circle at 24% 72%, rgba(74, 162, 255, 0.16), transparent 46%),
+        radial-gradient(circle at 80% 88%, rgba(144, 126, 255, 0.16), transparent 42%),
+        linear-gradient(90deg,
+          rgba(10, 18, 42, 0.00) 0%,
+          rgba(10, 18, 42, 0.48) 14%,
+          rgba(9, 17, 40, 0.86) 26%,
+          rgba(8, 15, 36, 0.94) 44%,
+          rgba(7, 13, 32, 0.97) 100%);
+      -webkit-mask-image: linear-gradient(90deg,
+        transparent 0%,
+        rgba(0, 0, 0, 0.35) 10%,
+        rgba(0, 0, 0, 0.85) 21%,
+        #000000 30%,
+        #000000 100%);
+      mask-image: linear-gradient(90deg,
+        transparent 0%,
+        rgba(0, 0, 0, 0.35) 10%,
+        rgba(0, 0, 0, 0.85) 21%,
+        #000000 30%,
+        #000000 100%);
+    }
+    .sp-header {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 2px 4px;
+      border-bottom: 1px solid rgba(154, 218, 255, 0.18);
+    }
+    .sp-header-left {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .sp-clock {
+      font-family: Georgia, "Times New Roman", "Songti SC", "Noto Serif CJK SC", serif;
+      font-size: 44px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      line-height: 0.95;
+      background: linear-gradient(180deg, #ffffff 24%, #d6ecff 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 18px rgba(132, 212, 255, 0.38));
+      font-variant-numeric: tabular-nums;
+    }
+    .sp-vbar {
+      width: 1px;
+      height: 18px;
+      background: linear-gradient(180deg, transparent, rgba(164, 224, 255, 0.55), transparent);
+      align-self: center;
+    }
+    .sp-date {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: rgba(232, 246, 255, 0.94);
+      letter-spacing: 0.6px;
+      align-self: center;
+      white-space: nowrap;
+      text-shadow: 0 1px 6px rgba(6, 16, 42, 0.7);
+    }
+    .sp-clock-accent {
+      height: 36px;
+      width: auto;
+      object-fit: contain;
+      flex-shrink: 0;
+      filter: drop-shadow(0 0 10px rgba(112, 210, 255, 0.55));
+      margin-right: -4px;
+    }
+
+    /* 2x2 Starry-Ocean Q-Chibi Illustrated Cards (exact 2.57:1 match to 720x280 -> 0% distortion!) */
+    .sp-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .sp-tile {
+      position: relative;
+      overflow: hidden;
+      background-color: transparent;
+      border: none;
+      border-radius: 14px;
+      width: 100%;
+      aspect-ratio: 720 / 280;
+      padding: 5px 62px 6px 13px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      cursor: pointer;
+      min-width: 0;
+      filter: drop-shadow(0 4px 12px rgba(4, 10, 28, 0.45));
+      transition: transform 0.15s ease, filter 0.2s ease;
+    }
+    .sp-tile:active { transform: scale(0.97); }
+    .sp-tile.tile-weather { background: url('/static/assets/ui/deepseek_card_weather.webp') center / 100% 100% no-repeat; }
+    .sp-tile.tile-bal     { background: url('/static/assets/ui/deepseek_card_balance.webp') center / 100% 100% no-repeat; }
+    .sp-tile.tile-pow     { background: url('/static/assets/ui/deepseek_card_current.webp') center / 100% 100% no-repeat; }
+    .sp-tile.tile-cd      { background: url('/static/assets/ui/deepseek_card_countdown.webp') center / 100% 100% no-repeat; }
+
+    .sp-lbl {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 5px;
+      font-size: 10px;
+      font-weight: 600;
+      color: rgba(218, 238, 255, 0.90);
+      margin-bottom: 2px;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+      text-shadow: 0 1px 4px rgba(4, 12, 32, 0.85);
+    }
+    .sp-lbl-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .sp-ic {
+      width: 11px; height: 11px;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+    .sp-val-line {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .sp-val {
+      font-family: Georgia, "Times New Roman", "Songti SC", "Noto Serif CJK SC", serif;
+      font-size: 18.5px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 2px 10px rgba(4, 14, 38, 0.90);
+      white-space: nowrap;
+    }
+    .sp-val.val-gold {
+      color: #ffe699;
+      text-shadow: 0 0 14px rgba(255, 214, 110, 0.50), 0 2px 8px rgba(4, 12, 32, 0.85);
+    }
+    .sp-val.val-ice {
+      color: #eef9ff;
+      text-shadow: 0 0 12px rgba(132, 216, 255, 0.42), 0 2px 8px rgba(4, 12, 32, 0.85);
+    }
+    .sp-pill-mini {
+      font-size: 8.5px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: rgba(10, 26, 58, 0.72);
+      border: 1px solid rgba(154, 216, 255, 0.36);
+      color: rgba(232, 246, 255, 0.95);
+    }
+    .sp-pill-mint {
+      background: rgba(12, 62, 54, 0.78);
+      border: 1px solid rgba(98, 248, 202, 0.62);
+      color: #9effdf;
+    }
+    .sp-sub {
+      font-size: 9.5px;
+      color: rgba(212, 234, 255, 0.84);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-shadow: 0 1px 4px rgba(4, 12, 32, 0.85);
+    }
+    .sp-prog {
+      position: relative;
+      width: 100%;
+      height: 2.5px;
+      margin-top: 2px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    .sp-prog > i {
+      display: block;
+      height: 100%;
+      width: 72%;
+      border-radius: 3px;
+      background: linear-gradient(90deg, #74d4ff, #ffe09a);
+      box-shadow: 0 0 8px rgba(126, 212, 255, 0.75);
+    }
+
+    /* Starry Waveform Standby Capsule (pure CSS luminous glass + crisp un-stretched fish icon!) */
+    .sp-wave-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 14px;
+      min-height: 36px;
+      border-radius: 999px;
+      background:
+        radial-gradient(ellipse at 55% 50%, rgba(72, 178, 255, 0.22), transparent 68%),
+        linear-gradient(90deg, rgba(10, 28, 68, 0.82), rgba(14, 38, 88, 0.72), rgba(20, 32, 82, 0.82));
+      border: 1px solid rgba(128, 218, 255, 0.48);
+      box-shadow: inset 0 1px 0 rgba(210, 245, 255, 0.26), 0 0 16px rgba(64, 176, 255, 0.26);
+    }
+    .sp-state-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 56px;
+    }
+    .sp-live-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: #6cf6ff;
+      box-shadow: 0 0 10px #6cf6ff;
+      flex-shrink: 0;
+    }
+    .sp-wave-row.is-active .sp-live-dot {
+      background: #ff94b8;
+      box-shadow: 0 0 12px #ff94b8;
+    }
+    .sp-state {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #f0f9ff;
+      white-space: nowrap;
+      text-shadow: 0 1px 6px rgba(4, 14, 38, 0.9);
+    }
+    .sp-wave-sep {
+      width: 1px; height: 15px;
+      background: rgba(164, 224, 255, 0.34);
+    }
+    .sp-wave-fish {
+      height: 20px;
+      width: auto;
+      object-fit: contain;
+      flex-shrink: 0;
+      mix-blend-mode: screen;
+      filter: drop-shadow(0 0 8px rgba(108, 218, 255, 0.72));
+    }
+    .wave-bars {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      height: 20px;
+      transition: transform 0.12s ease;
+    }
+    .wave-bars i {
+      display: block;
+      width: 2.2px;
+      border-radius: 2px;
+      background: linear-gradient(180deg, rgba(168, 240, 255, 0.95), rgba(146, 178, 255, 0.82));
+      height: var(--h, 6px);
+      animation: waveIdle 2.2s ease-in-out infinite alternate;
+      animation-delay: var(--d, 0s);
+    }
+    .wave-bars.active i {
+      background: linear-gradient(180deg, #9cf8ff, #ffd89b);
+      animation: waveTalk 0.45s ease-in-out infinite alternate;
+      animation-delay: var(--d, 0s);
+    }
+    @keyframes waveIdle {
+      0%   { transform: scaleY(0.55); opacity: 0.45; }
+      100% { transform: scaleY(1.0);  opacity: 0.95; }
+    }
+    @keyframes waveTalk {
+      0%   { transform: scaleY(0.35); opacity: 0.65; }
+      100% { transform: scaleY(1.45); opacity: 1; }
+    }
+
+    /* Quick Scene + Brightness/Volume Micro-Control Bar */
+    .sp-ctrl-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 7px;
+    }
+    .sp-scene-seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(10, 26, 62, 0.72);
+      border: 1px solid rgba(132, 214, 255, 0.34);
+      box-shadow: inset 0 1px 0 rgba(210, 244, 255, 0.18);
+    }
+    .sp-scene-btn {
+      background: transparent;
+      border: none;
+      color: rgba(214, 236, 255, 0.80);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.18s ease;
+    }
+    .sp-scene-btn.active {
+      background: linear-gradient(135deg, rgba(48, 152, 242, 0.62), rgba(96, 132, 255, 0.56));
+      color: #ffffff;
+      box-shadow: 0 0 10px rgba(96, 198, 255, 0.42);
+    }
+    .sp-scene-btn:active { transform: scale(0.94); }
+    .sp-hw-ctrl {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(10, 26, 62, 0.72);
+      border: 1px solid rgba(132, 214, 255, 0.34);
+      box-shadow: inset 0 1px 0 rgba(210, 244, 255, 0.18);
+    }
+    .sp-hw-grp {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .sp-hw-btn {
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      border: 1px solid rgba(142, 218, 255, 0.32);
+      background: rgba(24, 56, 118, 0.65);
+      color: #e8f6ff;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .sp-hw-btn:active { transform: scale(0.88); background: rgba(64, 158, 248, 0.65); }
+    .sp-hw-val {
+      font-size: 10px;
+      font-weight: 600;
+      color: #d8efff;
+      min-width: 26px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .sp-hw-sep {
+      width: 1px; height: 14px;
+      background: rgba(148, 214, 255, 0.24);
+    }
+
+    /* Split Mode Starry Action Row */
+    .sp-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3px;
+      padding-top: 2px;
+    }
+    .sp-btn {
+      background: transparent;
+      border: none;
+      color: rgba(232, 246, 255, 0.92);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 4px 6px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      text-shadow: 0 1px 6px rgba(4, 14, 38, 0.85);
+      transition: all 0.2s ease;
+    }
+    .sp-act-img {
+      width: 22px;
+      height: 22px;
+      object-fit: contain;
+      flex-shrink: 0;
+      filter: drop-shadow(0 0 6px rgba(108, 206, 255, 0.55));
+    }
+    .sp-btn.active {
+      background: rgba(44, 134, 228, 0.34);
+      border: 1px solid rgba(142, 224, 255, 0.52);
+      color: #ffffff;
+      padding: 4px 10px;
+      box-shadow: 0 0 14px rgba(84, 194, 255, 0.40);
+    }
+    .sp-btn:active { transform: scale(0.94); }
+
+    /* Split Mode Bottom Footer (Glowing Q-Avatar + Shell Voice Picker) */
+    .sp-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 1px;
+    }
+    .sp-brand-foot {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 500;
+      color: rgba(226, 242, 255, 0.88);
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+      text-shadow: 0 1px 6px rgba(4, 14, 38, 0.85);
+    }
+    .sp-mini-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      object-fit: contain;
+      border: none;
+      filter: drop-shadow(0 0 8px rgba(116, 212, 255, 0.65));
+    }
+    .sp-speed-wrap {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid rgba(142, 218, 255, 0.36);
+      border-radius: 999px;
+      padding: 3px 7px;
+      background: rgba(12, 30, 68, 0.62);
+    }
+    .sp-voice-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid rgba(138, 218, 255, 0.46);
+      border-radius: 999px;
+      padding: 4px 11px 4px 8px;
+      background: linear-gradient(135deg, rgba(14, 34, 78, 0.84), rgba(26, 52, 108, 0.72));
+      box-shadow: inset 0 1px 0 rgba(215, 244, 255, 0.24), 0 0 12px rgba(66, 168, 255, 0.26);
+    }
+    .sp-shell-ic {
+      width: 19px;
+      height: 19px;
+      object-fit: contain;
+      flex-shrink: 0;
+      mix-blend-mode: screen;
+      filter: drop-shadow(0 0 6px rgba(154, 224, 255, 0.65));
+    }
+    .sp-voice-select {
+      background: transparent;
+      border: none;
+      color: #f0f9ff;
+      font-size: 10.5px;
+      font-weight: 600;
+      outline: none;
+      text-shadow: 0 1px 4px rgba(4, 12, 32, 0.85);
+    }
+    .sp-voice-select option { background: #102046; color: #eef7ff; }
+
+    #camVideo, #camCanvas { display: none; }
+    #nightClockOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 35;
+      background: #000000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      overflow: hidden;
+    }
+    #nightClockOverlay.show { display: flex; }
+    #nightClockInner {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 44px;
+      padding: 0 36px;
+      transition: transform 2.6s ease-in-out;
+    }
+    #nightClockArtWrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    #nightClockArt {
+      height: min(76vh, 305px);
+      width: auto;
+      display: block;
+      opacity: 0.84;
+      filter: drop-shadow(0 0 8px rgba(205, 234, 255, 0.34)) brightness(1.12);
+      -webkit-mask-image: linear-gradient(to bottom, #000 88%, transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 88%, transparent 100%);
+      animation: nightArtBreathe 7s ease-in-out infinite;
+      pointer-events: none;
+      user-select: none;
+    }
+    @keyframes nightArtBreathe {
+      0%, 100% { opacity: 0.76; transform: translateY(0px); }
+      50% { opacity: 0.92; transform: translateY(-2px); }
+    }
+    #nightClockInfo {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 8px;
+    }
+    #nightClockTag {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 3.2px;
+      color: rgba(165, 218, 255, 0.30);
+      text-transform: uppercase;
+    }
+    #nightClockTag::before {
+      content: '';
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: rgba(140, 208, 255, 0.42);
+      box-shadow: 0 0 8px rgba(140, 208, 255, 0.45);
+    }
+    #nightClockTime {
+      font-size: 98px;
+      font-weight: 800;
+      font-style: italic;
+      line-height: 0.96;
+      letter-spacing: 3px;
+      font-variant-numeric: tabular-nums;
+      background: linear-gradient(180deg, rgba(224, 243, 255, 0.62) 0%, rgba(124, 190, 255, 0.36) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 18px rgba(110, 185, 255, 0.14));
+      padding-right: 10px;
+    }
+    #nightClockDate {
+      font-size: 15px;
+      font-weight: 500;
+      color: rgba(178, 222, 255, 0.40);
+      letter-spacing: 2.2px;
+      margin-top: 2px;
+    }
+    #nightClockDivider {
+      width: 190px;
+      height: 1px;
+      margin: 6px 0 4px;
+      background: linear-gradient(90deg, rgba(148, 210, 255, 0.28) 0%, rgba(148, 210, 255, 0.04) 100%);
+    }
+    #nightClockMeta {
+      font-size: 12px;
+      color: rgba(165, 212, 255, 0.30);
+      letter-spacing: 1px;
+      font-variant-numeric: tabular-nums;
+    }
+    #nightClockHint {
+      font-size: 10.5px;
+      color: rgba(145, 204, 255, 0.18);
+      letter-spacing: 2px;
+      margin-top: 4px;
+    }
+
+    /* ===== Cross-Device Responsive Breakpoints (16:9 / 16:10 / 4:3 Tablets & Compact Phones) ===== */
+    @media (max-aspect-ratio: 17/10) {
+      #stage {
+        grid-template-columns: 27.5% 45% 27.5%;
+        padding: 52px 16px 58px;
+      }
+      .char-vid { height: 82vh; }
+      #nightClockInner { gap: 28px; padding: 0 24px; }
+      #nightClockTime { font-size: clamp(64px, 11vw, 96px); }
+      #nightClockArt { height: min(64vh, 280px); }
+    }
+    @media (min-width: 960px) and (min-height: 600px) {
+      #stage {
+        grid-template-columns: 26% 48% 26%;
+        padding: 64px 28px 70px;
+        gap: 12px;
+      }
+      .col { gap: 16px; }
+      .char-vid { height: 86vh; }
+      #nightClockArt { height: min(72vh, 380px); }
+      #nightClockTime { font-size: 112px; }
+    }
+    @media (max-height: 350px) {
+      #stage { padding: 40px 14px 48px; }
+      .col { gap: 7px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="bgLayer"></div>
+  <div class="sparkles"></div>
+  <canvas id="weatherCanvas"></canvas>
+  <div id="voiceAura"></div>
+  <div id="nightClockOverlay">
+    <div id="nightClockInner">
+      <div id="nightClockArtWrap">
+        <img id="nightClockArt" src="/static/assets/ui/ds_night_lineart.png" alt="DeepSeek Night Lineart" />
+      </div>
+      <div id="nightClockInfo">
+        <div id="nightClockTag">DEEPSEEK · OLED NIGHT</div>
+        <div id="nightClockTime">--:--</div>
+        <div id="nightClockDate">-- --</div>
+        <div id="nightClockDivider"></div>
+        <div id="nightClockMeta">--</div>
+        <div id="nightClockHint">轻触屏幕唤醒小鱼</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hardware-decoded H.264 stacked-alpha video sources + single WebGL alpha canvas -->
+  <canvas class="char-vid active" id="charCanvas" width="1280" height="720"></canvas>
+  <video class="hw-vid-src" id="vid_ds_lean"   src="/static/assets/videos/ds_lean_hw.mp4"   autoplay loop muted playsinline preload="auto"></video>
+  <video class="hw-vid-src" id="vid_ds_lean2"  src="/static/assets/videos/ds_lean2_hw.mp4"  loop muted playsinline preload="metadata"></video>
+  <video class="hw-vid-src" id="vid_gm_lean"   src="/static/assets/videos/gm_lean_hw.mp4"   loop muted playsinline preload="metadata"></video>
+  <video class="hw-vid-src" id="vid_ds_wave"   src="/static/assets/videos/ds_wave_hw.mp4"   muted playsinline preload="metadata"></video>
+  <video class="hw-vid-src" id="vid_ds_sway"   src="/static/assets/videos/ds_sway_hw.mp4"   loop muted playsinline preload="metadata"></video>
+  <video class="hw-vid-src" id="vid_ds_drowsy" src="/static/assets/videos/ds_drowsy_hw.mp4" muted playsinline preload="metadata"></video>
+
+  <!-- Top-left clean integrated brand + mic bar + mode switch -->
+  <div class="brand-bar">
+    <button class="brand-btn" id="btnSwitchChar">
+      <svg class="svg-ic" style="stroke:#b8e2ff" viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
+      <span id="brandName">DeepSeek 娘</span>
+    </button>
+    <span class="brand-sep"></span>
+    <div class="mic-pill" id="micPill">
+      <span class="mic-dot"></span>
+      <span id="micText">喊“小鱼小鱼”唤醒</span>
+    </div>
+    <button class="mode-pill" id="btnSwitchMode" title="切换桌面布局风格">
+      <svg class="svg-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="14" y1="3" x2="14" y2="21"/></svg>
+      <span id="modeLbl">浮窗模式</span>
+    </button>
+    <button class="gesture-pill idle" id="gesturePill" title="点击开关隔空手势或查看示例">手势 · 关</button>
+    <button class="settings-pill" id="btnNightClock" title="手动进入深夜 OLED 线稿时钟">
+      <svg class="svg-sm" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      <span>待机</span>
+    </button>
+    <button class="settings-pill" id="btnOpenSettings" title="打开星海设置中心">
+      <svg class="svg-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+      <span>设置</span>
+    </button>
+  </div>
+  <div id="offlineBadge">离线模式 · 等待 Wi-Fi 重连</div>
+
+  <!-- Adorable single Q-chibi mascot sitting at bottom-left corner -->
+  <img class="mascot-corner" id="chibiMascot" src="/static/assets/icons/icon_chat.png" alt="小鱼吉祥物" title="点我卖个萌~" />
+
+  <div id="stage">
+    <!-- LEFT COLUMN: Frameless starry clock + airy Weather card + airy Power card -->
+    <div class="col">
+      <div class="hero-clock" id="cardTime">
+        <svg class="clock-arc" viewBox="0 0 175 74" fill="none">
+          <path d="M 6 62 Q 96 74 162 18" stroke="url(#arcGrad)" stroke-width="1.4" stroke-linecap="round" />
+          <path d="M162 11 L163.6 16.4 L169 18 L163.6 19.6 L162 25 L160.4 19.6 L155 18 L160.4 16.4 Z" fill="#fff3c4" />
+          <circle cx="144" cy="36" r="1.4" fill="#ffffff" />
+          <circle cx="122" cy="51" r="1.1" fill="#ffe08a" />
+          <defs>
+            <linearGradient id="arcGrad" x1="6" y1="62" x2="162" y2="18" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#8ad4ff" stop-opacity="0" />
+              <stop offset="50%" stop-color="#ffe08a" stop-opacity="0.88" />
+              <stop offset="100%" stop-color="#ffffff" stop-opacity="0.98" />
+            </linearGradient>
+          </defs>
+        </svg>
+        <div class="hero-time" id="clockVal">--:--</div>
+        <div class="hero-date" id="dateSub">-- --</div>
+      </div>
+
+      <div class="soft-card weather-card" id="cardWeather">
+        <img class="hud-breakout hud-breakout-tr" src="/static/assets/ui/hud_ic_weather.webp" alt="" />
+        <div class="card-row-top">
+          <span class="row-left">
+            <span id="cityTitle">天气</span>
+          </span>
+          <span class="hud-mini-pill" id="humSub">湿度 --%</span>
+        </div>
+        <div class="card-big" id="weatherVal">--°C 晴</div>
+      </div>
+
+      <div class="soft-card power-card" id="cardPower">
+        <img class="hud-breakout hud-breakout-tr" src="/static/assets/ui/hud_ic_power.webp" alt="" />
+        <div class="card-row-top">
+          <span class="row-left">
+            <span>电流</span>
+          </span>
+          <span class="hud-mini-pill" id="battSub">55% · 33°C</span>
+        </div>
+        <div class="power-bottom">
+          <div class="card-big" id="currVal">0.00 A</div>
+          <span class="status-badge"><svg style="width:10px;height:10px;fill:#7dffcf;flex-shrink:0" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span id="battBadge">直供电</span></span>
+        </div>
+        <div class="hud-bar"><i id="hudBattBar"></i></div>
+      </div>
+    </div>
+
+    <!-- CENTER SPACER -->
+    <div></div>
+
+    <!-- RIGHT COLUMN: Pill Balance + Translucent Countdown + Pointed Speech Bubble -->
+    <div class="col col-right">
+      <div class="balance-pill" id="cardBalance">
+        <img class="hud-breakout hud-breakout-tl" src="/static/assets/ui/hud_ic_balance.webp" alt="" />
+        <div class="bal-center">
+          <div class="bal-label">余额</div>
+          <div class="bal-num" id="balVal">¥--.--</div>
+        </div>
+        <div class="bal-cur" id="balCur">CNY</div>
+      </div>
+
+      <div class="soft-card countdown-card" id="cardCountdown">
+        <img class="hud-breakout hud-breakout-tl" src="/static/assets/ui/hud_ic_countdown.webp" alt="" />
+        <svg class="cd-arc" viewBox="0 0 78 32" fill="none">
+          <path d="M 4 29 Q 42 28 72 8" stroke="url(#cdArcGrad)" stroke-width="1.3" stroke-linecap="round" />
+          <path d="M72 3 L73.1 6.9 L77 8 L73.1 9.1 L72 13 L70.9 9.1 L67 8 L70.9 6.9 Z" fill="#fff2bf" />
+          <defs>
+            <linearGradient id="cdArcGrad" x1="4" y1="29" x2="72" y2="8" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#ffe08a" stop-opacity="0" />
+              <stop offset="65%" stop-color="#ffe08a" stop-opacity="0.85" />
+              <stop offset="100%" stop-color="#ffffff" stop-opacity="0.98" />
+            </linearGradient>
+          </defs>
+        </svg>
+        <div class="card-row-top">
+          <span class="row-left">
+            <span id="cdLabel">考研倒计时</span>
+          </span>
+          <span class="hud-mini-pill" id="cdDate">12-19</span>
+        </div>
+        <div class="card-big" id="cdVal">-- 天</div>
+        <div class="cd-sub" id="cdAll">跨年34天 · 生日119天</div>
+        <div class="hud-bar bar-cd"><i></i></div>
+      </div>
+
+      <div class="speech-wrap">
+        <div class="state-hint" id="hudStateHint"><span class="state-dot"></span><span id="stateTag">待机中</span></div>
+        <div class="speech-bubble" id="bubbleBox">
+          <svg class="speech-tail" viewBox="0 0 13 16" fill="none">
+            <path d="M13 1 C7 5, 3 7, 0 8 C3 9, 7 11, 13 15 Z" fill="rgba(24, 62, 124, 0.84)" stroke="rgba(196, 236, 255, 0.78)" stroke-width="1.1" stroke-linejoin="round"/>
+          </svg>
+          <div class="speech-text" id="bubble">小鱼已就绪，喊一声“小鱼小鱼”就能直接和我聊天哦~</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom translucent glowing dock -->
+  <div class="quick-dock">
+    <button class="dock-btn" id="btnWave"><img class="dock-ic-img" src="/static/assets/ui/deepseek_action_wave.webp" alt="" />挥手</button>
+    <button class="dock-btn active" id="btnCarousel"><img class="dock-ic-img" src="/static/assets/ui/deepseek_action_pause.webp" alt="" /><span id="carouselLbl">轮播</span></button>
+    <button class="dock-btn" id="btnDrowsy"><img class="dock-ic-img" src="/static/assets/ui/deepseek_action_sleep.webp" alt="" />犯困</button>
+    <button class="dock-btn" id="btnVision"><img class="dock-ic-img" src="/static/assets/ui/deepseek_action_glance.webp" alt="" />看一眼</button>
+    <button class="dock-btn" id="btnPresence"><img class="dock-ic-img" src="/static/assets/ui/deepseek_action_guard.webp" alt="" /><span id="presenceLbl">守护</span></button>
+    <span class="dock-sep"></span>
+    <select class="dock-select" id="voiceSelect"></select>
+    <span class="dock-sep"></span>
+    <select class="dock-select" id="speedSelect" style="max-width:56px;color:#bfe6ff" title="语速倍速">
+      <option value="0.95">0.95x</option>
+      <option value="1.00">1.00x</option>
+      <option value="1.05" selected>1.05x</option>
+      <option value="1.10">1.10x</option>
+      <option value="1.15">1.15x</option>
+      <option value="1.20">1.20x</option>
+      <option value="1.25">1.25x</option>
+    </select>
+  </div>
+
+  <!-- MODE 2: STARRY-OCEAN SPLIT-PANEL VIEW (星海分屏模式) -->
+  <div id="splitView">
+    <div class="split-bubble" id="spBubbleBox">
+      <div class="split-bubble-text" id="spBubble">晚上好！喊一声<br>“小鱼小鱼”就能和<br>我聊天哦~</div>
+    </div>
+
+    <div class="split-panel">
+      <div class="sp-header">
+        <div class="sp-header-left">
+          <div class="sp-clock" id="spClock">--:--</div>
+          <span class="sp-vbar"></span>
+          <div class="sp-date" id="spDate">-- --</div>
+        </div>
+        <img class="sp-clock-accent" src="/static/assets/ui/deepseek_clock_accent.webp" alt="" />
+      </div>
+
+      <div class="sp-grid">
+        <div class="sp-tile tile-weather" id="spWeatherCell">
+          <div class="sp-lbl">
+            <span class="sp-lbl-left">
+              <svg class="sp-ic" style="stroke:#ffd88a" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/></svg>
+              <span id="spCity">北京天气</span>
+            </span>
+          </div>
+          <div class="sp-val val-ice" id="spWeather">--°C 晴</div>
+          <div class="sp-sub" id="spHum">湿度 --%</div>
+        </div>
+
+        <div class="sp-tile tile-bal" id="spBalCell">
+          <div class="sp-lbl">
+            <span class="sp-lbl-left">
+              <svg class="sp-ic" style="stroke:#ffe08a" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M16 12h2M2 9h20"/></svg>
+              <span>余额</span>
+            </span>
+            <span class="sp-pill-mini" id="spCur">CNY</span>
+          </div>
+          <div class="sp-val val-gold" id="spBal">¥--.--</div>
+          <div class="sp-sub">DeepSeek API</div>
+        </div>
+
+        <div class="sp-tile tile-pow" id="spPowCell">
+          <div class="sp-lbl">
+            <span class="sp-lbl-left">
+              <svg class="sp-ic" style="stroke:#7df2c8" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>电流</span>
+            </span>
+            <span class="sp-pill-mini sp-pill-mint" id="spBattBadge">直供电</span>
+          </div>
+          <div class="sp-val" id="spCurr">0.00 A</div>
+          <div class="sp-sub" id="spBattSub">55% · 33°C</div>
+        </div>
+
+        <div class="sp-tile tile-cd" id="spCdCell">
+          <div class="sp-lbl">
+            <span class="sp-lbl-left">
+              <svg class="sp-ic" style="stroke:#a8d4ff" viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+              <span id="spCdLabel">考研倒计时</span>
+            </span>
+            <span class="sp-pill-mini" id="spCdDate">12-19</span>
+          </div>
+          <div class="sp-val" id="spCdVal">-- 天</div>
+          <div class="sp-sub" id="spCdAll">跨年34天 · 生日119天</div>
+          <div class="sp-prog"><i></i></div>
+        </div>
+      </div>
+
+      <div class="sp-wave-row" id="spWaveRow">
+        <span class="sp-state-wrap"><span class="sp-live-dot"></span><span class="sp-state" id="spState">待机中</span></span>
+        <span class="sp-wave-sep"></span>
+        <div class="wave-bars" id="spWaveBars">
+          <i style="--h:3px;--d:0.05s"></i><i style="--h:4px;--d:0.12s"></i><i style="--h:6px;--d:0.20s"></i>
+          <i style="--h:4px;--d:0.08s"></i><i style="--h:8px;--d:0.18s"></i><i style="--h:5px;--d:0.25s"></i>
+          <i style="--h:11px;--d:0.10s"></i><i style="--h:7px;--d:0.30s"></i><i style="--h:15px;--d:0.15s"></i>
+          <i style="--h:10px;--d:0.22s"></i><i style="--h:19px;--d:0.04s"></i><i style="--h:13px;--d:0.19s"></i>
+          <i style="--h:22px;--d:0.09s"></i><i style="--h:14px;--d:0.26s"></i><i style="--h:18px;--d:0.14s"></i>
+          <i style="--h:11px;--d:0.07s"></i><i style="--h:13px;--d:0.21s"></i><i style="--h:8px;--d:0.16s"></i>
+          <i style="--h:10px;--d:0.28s"></i><i style="--h:6px;--d:0.11s"></i><i style="--h:7px;--d:0.23s"></i>
+          <i style="--h:5px;--d:0.06s"></i><i style="--h:4px;--d:0.17s"></i><i style="--h:3px;--d:0.24s"></i>
+        </div>
+        <img class="sp-wave-fish" src="/static/assets/ui/icon_fish.webp" alt="" />
+      </div>
+
+      <div class="sp-ctrl-row">
+        <div class="sp-scene-seg" id="spSceneSeg">
+          <button class="sp-scene-btn active" data-bg="twilight">暮色</button>
+          <button class="sp-scene-btn" data-bg="daylight">晴日</button>
+          <button class="sp-scene-btn" data-bg="sky_garden">花园</button>
+        </div>
+        <div class="sp-hw-ctrl">
+          <div class="sp-hw-grp" title="屏幕亮度">
+            <svg class="sp-ic" style="stroke:#ffe08a" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/></svg>
+            <button class="sp-hw-btn" id="btnBriDown">-</button>
+            <span class="sp-hw-val" id="spBriVal">55%</span>
+            <button class="sp-hw-btn" id="btnBriUp">+</button>
+          </div>
+          <span class="sp-hw-sep"></span>
+          <div class="sp-hw-grp" title="媒体音量">
+            <svg class="sp-ic" style="stroke:#8be0ff" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            <button class="sp-hw-btn" id="btnVolDown">-</button>
+            <span class="sp-hw-val" id="spVolVal">65%</span>
+            <button class="sp-hw-btn" id="btnVolUp">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sp-actions">
+        <button class="sp-btn" id="spBtnWave"><img class="sp-act-img" src="/static/assets/ui/deepseek_action_wave.webp" alt=""/>挥手</button>
+        <button class="sp-btn active" id="spBtnCarousel"><img class="sp-act-img" src="/static/assets/ui/deepseek_action_pause.webp" alt=""/><span id="spCarouselLbl">轮播</span></button>
+        <button class="sp-btn" id="spBtnDrowsy"><img class="sp-act-img" src="/static/assets/ui/deepseek_action_sleep.webp" alt=""/>犯困</button>
+        <button class="sp-btn" id="spBtnVision"><img class="sp-act-img" src="/static/assets/ui/deepseek_action_glance.webp" alt=""/>看一眼</button>
+        <button class="sp-btn" id="spBtnPresence"><img class="sp-act-img" src="/static/assets/ui/deepseek_action_guard.webp" alt=""/><span id="spPresenceLbl">守护</span></button>
+      </div>
+
+      <div class="sp-footer">
+        <div class="sp-brand-foot">
+          <img class="sp-mini-avatar" src="/static/assets/ui/deepseek_avatar.webp" alt="小鱼" />
+          <span>小鱼 · 星夜伴侣</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <div class="sp-speed-wrap">
+            <select class="sp-voice-select" id="spSpeedSelect" title="语速倍速">
+              <option value="0.95">0.95x</option>
+              <option value="1.00">1.00x</option>
+              <option value="1.05" selected>1.05x</option>
+              <option value="1.10">1.10x</option>
+              <option value="1.15">1.15x</option>
+              <option value="1.20">1.20x</option>
+              <option value="1.25">1.25x</option>
+            </select>
+          </div>
+          <div class="sp-voice-wrap">
+            <img class="sp-shell-ic" src="/static/assets/ui/icon_shell.webp" alt="" />
+            <select class="sp-voice-select" id="spVoiceSelect"></select>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Gesture Learning Guide Modal -->
+  <div id="gestureModal">
+    <div class="gm-panel">
+      <div class="gm-head">
+        <div class="gm-title">
+          <span>隔空手势指南</span>
+          <span class="gm-tip" id="gmTipText">默认关闭以保流畅；开启后对着前摄比划 0.4 秒即可练习点亮卡片</span>
+        </div>
+        <div class="gm-actions">
+          <button class="gm-toggle" id="btnToggleGesture">开启隔空手势</button>
+          <button class="gm-close" id="btnCloseGesture">✕ 关闭</button>
+        </div>
+      </div>
+      <div class="gm-grid">
+        <div class="gm-card" data-gesture="Open_Palm">
+          <svg class="gm-svg" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v4"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M6 14a6 6 0 0 0 12 0v-3"/></svg>
+          <div class="gm-name">张开手掌</div>
+          <div class="gm-desc">说话时静音打断<br>待机时无声唤醒</div>
+          <span class="gm-tag">识别成功</span>
+        </div>
+        <div class="gm-card" data-gesture="Victory">
+          <svg class="gm-svg" viewBox="0 0 24 24"><path d="M9 12V4.5a1.5 1.5 0 0 1 3 0V11"/><path d="M12 11l2.2-6.2a1.5 1.5 0 0 1 2.8 1L14.5 13"/><path d="M7 13a5 5 0 0 0 10 0v-1"/></svg>
+          <div class="gm-name">比耶 V 字</div>
+          <div class="gm-desc">触发「看一眼」<br>DeepSeek 识图</div>
+          <span class="gm-tag">识别成功</span>
+        </div>
+        <div class="gm-card" data-gesture="Closed_Fist">
+          <svg class="gm-svg" viewBox="0 0 24 24"><rect x="6" y="7" width="12" height="11" rx="4"/><path d="M9 7v4M12 7v4M15 7v4"/></svg>
+          <div class="gm-name">握紧拳头</div>
+          <div class="gm-desc">一键切换主题<br>浮窗 ↔ 分屏</div>
+          <span class="gm-tag">识别成功</span>
+        </div>
+        <div class="gm-card" data-gesture="Thumb_Up">
+          <svg class="gm-svg" viewBox="0 0 24 24"><path d="M7 10v11"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>
+          <div class="gm-name">竖大拇指</div>
+          <div class="gm-desc">点赞打气<br>小鱼开心挥手</div>
+          <span class="gm-tag">识别成功</span>
+        </div>
+        <div class="gm-card" data-gesture="Thumb_Down">
+          <svg class="gm-svg" viewBox="0 0 24 24"><path d="M17 14V3"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>
+          <div class="gm-name">倒竖拇指</div>
+          <div class="gm-desc">委屈卖萌<br>触发犯困动作</div>
+          <span class="gm-tag">识别成功</span>
+        </div>
+        <div class="gm-card" data-gesture="Pointing_Up">
+          <svg class="gm-svg" viewBox="0 0 24 24"><path d="M12 12V3.5a1.5 1.5 0 0 1 3 0V12"/><path d="M8 14a5 5 0 0 0 10 0v-2"/></svg>
+          <div class="gm-name">食指向上</div>
+          <div class="gm-desc">切换下一条<br>倒计时卡片</div>
+          <span class="gm-tag">识别成功</span>
+        </div>
+        <div class="gm-card" data-gesture="ILoveYou">
+          <svg class="gm-svg" viewBox="0 0 24 24"><path d="M6 12V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M15 12V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M4 13l3 1"/><path d="M7 14a5 5 0 0 0 10 0v-2"/></svg>
+          <div class="gm-name">爱你手势</div>
+          <div class="gm-desc">伸出大拇指+食指+小指<br>触发撒娇彩蛋</div>
+          <span class="gm-tag">识别成功</span>
+        </div>
+        <div class="gm-card" style="background:rgba(138,212,255,0.08);border-style:dashed">
+          <svg class="gm-svg" style="stroke:#ffe08a" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>
+          <div class="gm-name">传感器捷径</div>
+          <div class="gm-desc">轻敲桌面2下：唤醒<br>听筒前挥2下：切模式</div>
+          <span class="gm-tag">始终生效</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Built-in Starry-Ocean Settings Center Modal -->
+  <div id="settingsModal">
+    <div class="sm-panel">
+      <div class="sm-head">
+        <div class="sm-title">星海设置中心</div>
+        <button class="sm-btn" id="btnCloseSettings">✕ 关闭</button>
+      </div>
+      <div class="sm-tabs">
+        <button class="sm-tab active" data-pane="smPaneBasic">基础与密钥</button>
+        <button class="sm-tab" data-pane="smPaneCd">倒计时管理</button>
+        <button class="sm-tab" data-pane="smPaneFace">人脸护屏</button>
+      </div>
+      <div class="sm-body">
+        <div class="sm-pane active" id="smPaneBasic">
+          <div class="sm-field">
+            <label><span>DeepSeek API Key（留空不覆盖）</span><span id="smDsMask"></span></label>
+            <input class="sm-input" type="password" id="smDsKey" placeholder="输入新的 sk-...，留空保持不变" />
+          </div>
+          <div class="sm-row2">
+            <div class="sm-field">
+              <label><span>MiMo TTS Key（可选）</span><span id="smMmMask"></span></label>
+              <input class="sm-input" type="password" id="smMmKey" placeholder="可选，留空不变" />
+            </div>
+            <div class="sm-field">
+              <label><span>天气城市（输入后点定位）</span></label>
+              <div style="display:flex;gap:5px">
+                <input class="sm-input" type="text" id="smCityName" placeholder="北京" />
+                <button class="sm-btn" id="smBtnGeo" style="white-space:nowrap">定位</button>
+              </div>
+            </div>
+          </div>
+          <input type="hidden" id="smCityLat" /><input type="hidden" id="smCityLon" />
+          <div class="sm-field">
+            <label><span>桌面背景场景</span></label>
+            <select class="sm-input" id="smBgSelect">
+              <option value="auto">自动昼夜（白天晴日圆窗 / 夜晚暮色圆窗）</option>
+              <option value="twilight">暮色圆窗（默认星夜）</option>
+              <option value="daylight">晴日圆窗（海湾晨光）</option>
+              <option value="sky_garden">天空花园（云端浮岛）</option>
+            </select>
+          </div>
+          <div class="sm-admin-banner">
+            <span>电脑浏览器打开管理端可大屏编辑人设与记忆日记：</span>
+            <span class="sm-admin-url" id="smAdminUrl">http://192.168.124.18:8080/admin</span>
+          </div>
+        </div>
+        <div class="sm-pane" id="smPaneCd">
+          <div id="smCdList"></div>
+          <button class="sm-btn" id="smBtnAddCd">+ 添加倒计时</button>
+        </div>
+        <div class="sm-pane" id="smPaneFace">
+          <div class="sm-field" style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;border-radius:9px;background:rgba(6,14,34,0.6)">
+            <span style="font-size:12px">启用定时前摄人脸自动熄屏 / 亮屏</span>
+            <input type="checkbox" id="smPresEn" style="width:18px;height:18px;accent-color:#5cc8ff" checked />
+          </div>
+          <div class="sm-row2">
+            <div class="sm-field">
+              <label><span>检测间隔（分钟）</span></label>
+              <input class="sm-input" type="number" id="smPresInt" min="1" max="60" value="5" />
+            </div>
+            <div class="sm-field">
+              <label><span>连续无人几次后熄屏</span></label>
+              <input class="sm-input" type="number" id="smPresMiss" min="1" max="10" value="2" />
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px">
+            <span style="font-size:11px;color:rgba(206,232,255,0.8)" id="smFaceStat">状态加载中…</span>
+            <button class="sm-btn" id="smBtnFaceCheck">立刻检测一次</button>
+          </div>
+        </div>
+      </div>
+      <div class="sm-foot">
+        <span class="sm-msg" id="smMsg"></span>
+        <button class="sm-btn primary" id="smBtnSave">保存并生效</button>
+      </div>
+    </div>
+  </div>
+
+  <video id="camVideo" autoplay playsinline muted></video>
+  <canvas id="camCanvas"></canvas>
+  <audio id="ttsAudio"></audio>
+
+  <script>
+    const VIDS = {
+      ds_lean:   document.getElementById('vid_ds_lean'),
+      ds_lean2:  document.getElementById('vid_ds_lean2'),
+      gm_lean:   document.getElementById('vid_gm_lean'),
+      ds_wave:   document.getElementById('vid_ds_wave'),
+      ds_sway:   document.getElementById('vid_ds_sway'),
+      ds_drowsy: document.getElementById('vid_ds_drowsy'),
+    };
+    const bubble = document.getElementById('bubble');
+    const spBubble = document.getElementById('spBubble');
+    const micPill = document.getElementById('micPill');
+    const micText = document.getElementById('micText');
+    const stateTag = document.getElementById('stateTag');
+    const spState = document.getElementById('spState');
+    const spWaveBars = document.getElementById('spWaveBars');
+    const voiceSelect = document.getElementById('voiceSelect');
+    const spVoiceSelect = document.getElementById('spVoiceSelect');
+    const speedSelect = document.getElementById('speedSelect');
+    const spSpeedSelect = document.getElementById('spSpeedSelect');
+    let userPlayRate = parseFloat(localStorage.getItem('catgirl_play_rate') || '1.05');
+    if (isNaN(userPlayRate) || userPlayRate < 0.8 || userPlayRate > 1.5) userPlayRate = 1.05;
+    function applyPlayRate(val) {
+      userPlayRate = parseFloat(val) || 1.05;
+      const s = userPlayRate.toFixed(2);
+      if (speedSelect) speedSelect.value = s;
+      if (spSpeedSelect) spSpeedSelect.value = s;
+      try { localStorage.setItem('catgirl_play_rate', s); } catch (e) {}
+    }
+    applyPlayRate(userPlayRate);
+    speedSelect.onchange = () => applyPlayRate(speedSelect.value);
+    spSpeedSelect.onchange = () => applyPlayRate(spSpeedSelect.value);
+    const ttsAudio = document.getElementById('ttsAudio');
+    const camVideo = document.getElementById('camVideo');
+    const camCanvas = document.getElementById('camCanvas');
+
+    let currentChar = 'deepseek';
+    let currentAction = 'lean';
+    let activeVidKey = 'ds_lean';
+    let lastEventSeq = 0;
+    let seqSynced = false;
+    let voicesLoaded = false;
+    let cdList = [];
+    let cdIndex = 0;
+    let actionResetTimer = null;
+
+    // Dual-Mode Switcher: 'hud' (星夜浮窗) <-> 'split' (极简杂志分屏)
+    let layoutMode = localStorage.getItem('catgirl_layout_mode') || 'split';
+    function applyLayoutMode(mode) {
+      layoutMode = mode === 'hud' ? 'hud' : 'split';
+      document.body.classList.toggle('mode-split', layoutMode === 'split');
+      document.getElementById('modeLbl').textContent = layoutMode === 'split' ? '切浮窗' : '切分屏';
+      try { localStorage.setItem('catgirl_layout_mode', layoutMode); } catch (e) {}
+    }
+    applyLayoutMode(layoutMode);
+    document.getElementById('btnSwitchMode').onclick = () => {
+      applyLayoutMode(layoutMode === 'split' ? 'hud' : 'split');
+    };
+
+    const bubbleBox = document.getElementById('bubbleBox');
+    const spBubbleBox = document.getElementById('spBubbleBox');
+    let bubbleHideTimer = null;
+
+    function showBubbles(autoHideMs = 0) {
+      clearTimeout(bubbleHideTimer);
+      bubbleBox?.classList.remove('bubble-hidden');
+      spBubbleBox?.classList.remove('bubble-hidden');
+      if (autoHideMs > 0) {
+        bubbleHideTimer = setTimeout(() => {
+          bubbleBox?.classList.add('bubble-hidden');
+          spBubbleBox?.classList.add('bubble-hidden');
+        }, autoHideMs);
+      }
+    }
+    function setBubbleText(txt, autoHideMs = 0) {
+      bubble.textContent = txt;
+      spBubble.textContent = txt;
+      showBubbles(autoHideMs);
+    }
+    // Auto-dismiss initial greeting bubble after 7s so the desktop stays clean
+    showBubbles(7000);
+    function setStateLabel(txt, activeWave) {
+      stateTag.textContent = txt;
+      spState.textContent = txt;
+      spWaveBars.classList.toggle('active', !!activeWave);
+      if (!activeWave && spWaveBars) spWaveBars.style.transform = '';
+      document.getElementById('spWaveRow')?.classList.toggle('is-active', !!activeWave);
+      document.getElementById('hudStateHint')?.classList.toggle('is-active', !!activeWave);
+    }
+
+    let audioCtx = null;
+    let audioAnalyser = null;
+    let fftBins = null;
+    let fftRafId = null;
+    const voiceAuraEl = document.getElementById('voiceAura');
+    const spWaveBarSpans = spWaveBars ? Array.from(spWaveBars.querySelectorAll('span')) : [];
+
+    function unlockAudio() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          if (!audioCtx) {
+            audioCtx = new AC();
+            audioAnalyser = audioCtx.createAnalyser();
+            audioAnalyser.fftSize = 64;
+            audioAnalyser.smoothingTimeConstant = 0.72;
+            audioAnalyser.connect(audioCtx.destination);
+            fftBins = new Uint8Array(audioAnalyser.frequencyBinCount);
+          }
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+      } catch (e) {}
+    }
+    function getAudioOutNode() {
+      return audioAnalyser || (audioCtx ? audioCtx.destination : null);
+    }
+    function startVoiceFftLoop() {
+      if (fftRafId || !audioAnalyser || !fftBins) return;
+      if (spWaveBars) {
+        spWaveBars.style.transform = '';
+        spWaveBars.classList.add('fft-live');
+      }
+      const tick = () => {
+        const active = (pcmSources.length > 0 || isPlayingQueue || activeAudioSrc != null);
+        if (!active) {
+          fftRafId = null;
+          if (spWaveBars) spWaveBars.classList.remove('fft-live');
+          spWaveBarSpans.forEach(s => { s.style.transform = ''; });
+          if (voiceAuraEl) {
+            voiceAuraEl.style.opacity = '0.08';
+            voiceAuraEl.style.transform = 'translateX(-50%) scale(0.92)';
+          }
+          return;
+        }
+        audioAnalyser.getByteFrequencyData(fftBins);
+        let energy = 0;
+        const n = spWaveBarSpans.length || 1;
+        for (let i = 0; i < spWaveBarSpans.length; i++) {
+          const binIdx = Math.min(fftBins.length - 1, 1 + Math.floor(i * 1.4));
+          const val = fftBins[binIdx] / 255.0;
+          energy += val;
+          const sy = 0.28 + val * 1.75;
+          spWaveBarSpans[i].style.transform = `scaleY(${sy.toFixed(2)})`;
+        }
+        energy = Math.min(1.0, energy / n * 1.55);
+        if (voiceAuraEl) {
+          const op = 0.14 + energy * 0.62;
+          const sc = 0.94 + energy * 0.24;
+          voiceAuraEl.style.opacity = op.toFixed(2);
+          voiceAuraEl.style.transform = `translateX(-50%) scale(${sc.toFixed(3)})`;
+        }
+        fftRafId = requestAnimationFrame(tick);
+      };
+      fftRafId = requestAnimationFrame(tick);
+    }
+    document.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('load', unlockAudio);
+
+    function highlightDock(btnId) {
+      document.querySelectorAll('.dock-btn, .sp-btn').forEach(b => b.classList.remove('active'));
+      if (btnId) {
+        document.getElementById(btnId)?.classList.add('active');
+        const spId = 'sp' + btnId.charAt(0).toUpperCase() + btnId.slice(1);
+        document.getElementById(spId)?.classList.add('active');
+      }
+    }
+
+    function keyFor(character, action) {
+      if (action === 'lean2') return 'ds_lean2';
+      if (action === 'wave') return 'ds_wave';
+      if (action === 'sway') return 'ds_sway';
+      if (action === 'drowsy') return 'ds_drowsy';
+      return character === 'gemini' ? 'gm_lean' : 'ds_lean';
+    }
+
+    VIDS.ds_wave.onended = () => { if (currentAction === 'wave') setAction('lean'); };
+    VIDS.ds_drowsy.onended = () => { if (currentAction === 'drowsy') setAction('lean'); };
+
+    let idleCarouselOn = localStorage.getItem('catgirl_idle_carousel') !== '0';
+    let idleCarouselTimer = null;
+    let idleCarouselIdx = 0;
+    const IDLE_CLIPS = [
+      { action: 'lean2',  ms: 10000 },
+      { action: 'sway',   ms: 7200 },
+      { action: 'wave',   ms: 6800 },
+      { action: 'drowsy', ms: 7400 },
+    ];
+
+    function updateCarouselUI() {
+      const b1 = document.getElementById('btnCarousel');
+      const b2 = document.getElementById('spBtnCarousel');
+      b1?.classList.toggle('active', idleCarouselOn);
+      b2?.classList.toggle('active', idleCarouselOn);
+      document.getElementById('carouselLbl').textContent = idleCarouselOn ? '轮播' : '暂停';
+      document.getElementById('spCarouselLbl').textContent = idleCarouselOn ? '轮播' : '暂停';
+    }
+
+    function scheduleIdleCarousel() {
+      clearTimeout(idleCarouselTimer);
+      if (!idleCarouselOn) return;
+      const delayMs = 20000 + Math.floor(Math.random() * 12000); // 20~32s natural idle interval
+      idleCarouselTimer = setTimeout(() => {
+        if (!idleCarouselOn) return;
+        const busy = isPlayingQueue || !streamFinished || document.body.classList.contains('dim-mode');
+        if (!busy && currentAction === 'lean' && currentChar === 'deepseek') {
+          const clip = IDLE_CLIPS[idleCarouselIdx % IDLE_CLIPS.length];
+          idleCarouselIdx++;
+          setAction(clip.action, clip.ms, true);
+        } else {
+          scheduleIdleCarousel();
+        }
+      }, delayMs);
+    }
+
+    function toggleIdleCarousel() {
+      idleCarouselOn = !idleCarouselOn;
+      try { localStorage.setItem('catgirl_idle_carousel', idleCarouselOn ? '1' : '0'); } catch (e) {}
+      updateCarouselUI();
+      if (idleCarouselOn) {
+        scheduleIdleCarousel();
+      } else {
+        clearTimeout(idleCarouselTimer);
+        if (currentAction !== 'lean' && !isPlayingQueue) setAction('lean');
+      }
+    }
+
+    // ==================== WebGL Hardware-Decoded Stacked-Alpha Renderer ====================
+    const charCanvas = document.getElementById('charCanvas');
+    const gl = charCanvas ? charCanvas.getContext('webgl', {
+      alpha: true, premultipliedAlpha: true, antialias: false,
+      depth: false, stencil: false, preserveDrawingBuffer: false,
+      powerPreference: 'low-power'
+    }) : null;
+    let glTex = null;
+    let glReady = false;
+    let glRenderToken = 0;
+
+    if (gl) {
+      const vsSrc = 'attribute vec2 a_pos; varying vec2 v_uv; void main(){ v_uv = vec2(a_pos.x*0.5+0.5, 0.5-a_pos.y*0.5); gl_Position = vec4(a_pos, 0.0, 1.0); }';
+      const fsSrc = 'precision mediump float; uniform sampler2D u_tex; varying vec2 v_uv; void main(){ vec3 rgb = texture2D(u_tex, vec2(v_uv.x, v_uv.y * 0.5)).rgb; float a = texture2D(u_tex, vec2(v_uv.x, 0.5 + v_uv.y * 0.5)).r; a = smoothstep(0.06, 0.94, a); gl_FragColor = vec4(rgb * a, a); }';
+      const mkShader = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        return s;
+      };
+      const prog = gl.createProgram();
+      gl.attachShader(prog, mkShader(gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(prog, mkShader(gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(prog);
+      gl.useProgram(prog);
+
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, 'a_pos');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+      glTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, glTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      glReady = true;
+    }
+
+    function drawHwVideoFrame(vid) {
+      if (!glReady || !vid || vid.readyState < 2 || vid.videoWidth <= 0 || vid.videoHeight <= 0) return;
+      const targetW = vid.videoWidth;
+      const targetH = vid.videoHeight >> 1;
+      if (charCanvas.width !== targetW || charCanvas.height !== targetH) {
+        charCanvas.width = targetW;
+        charCanvas.height = targetH;
+        gl.viewport(0, 0, targetW, targetH);
+      }
+      gl.bindTexture(gl.TEXTURE_2D, glTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, vid);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    function attachHwRenderLoop(vid) {
+      const token = ++glRenderToken;
+      if (!vid) return;
+      if (typeof vid.requestVideoFrameCallback === 'function') {
+        const onFrame = () => {
+          if (token !== glRenderToken) return;
+          drawHwVideoFrame(vid);
+          vid.requestVideoFrameCallback(onFrame);
+        };
+        vid.requestVideoFrameCallback(onFrame);
+      } else {
+        const tick = () => {
+          if (token !== glRenderToken) return;
+          drawHwVideoFrame(vid);
+          setTimeout(tick, 42);
+        };
+        tick();
+      }
+    }
+
+    // Start rendering primary H.264 video immediately
+    attachHwRenderLoop(VIDS.ds_lean);
+    VIDS.ds_lean.play().catch(() => {});
+
+    let switchSeq = 0;
+    function setAction(action, autoReturnMs = 0, fromCarousel = false) {
+      clearTimeout(actionResetTimer);
+      if (action === 'dance') action = 'wave';
+      currentAction = action;
+      if (!fromCarousel) {
+        highlightDock(action === 'wave' ? 'btnWave' : (action === 'drowsy' ? 'btnDrowsy' : (idleCarouselOn ? 'btnCarousel' : '')));
+      }
+      const nextKey = keyFor(currentChar, action);
+      const nextVid = VIDS[nextKey];
+      const prevKey = activeVidKey;
+      const prevVid = VIDS[prevKey];
+      const mySeq = ++switchSeq;
+
+      if (nextKey === prevKey) {
+        if (action === 'wave' || action === 'drowsy') {
+          try { nextVid.currentTime = 0; } catch (e) {}
+        }
+        nextVid.play().catch(() => {});
+      } else {
+        const doSwitch = () => {
+          if (mySeq !== switchSeq) return;
+          activeVidKey = nextKey;
+          drawHwVideoFrame(nextVid);
+          attachHwRenderLoop(nextVid);
+          if (prevVid && prevVid !== nextVid) {
+            prevVid.pause();
+            if (prevKey === 'ds_wave' || prevKey === 'ds_drowsy') {
+              try { prevVid.currentTime = 0; } catch (e) {}
+            }
+          }
+        };
+
+        nextVid.play().then(() => {
+          if (typeof nextVid.requestVideoFrameCallback === 'function') {
+            nextVid.requestVideoFrameCallback(doSwitch);
+          } else {
+            setTimeout(doSwitch, 45);
+          }
+        }).catch(doSwitch);
+      }
+
+      if (autoReturnMs > 0) {
+        actionResetTimer = setTimeout(() => setAction('lean'), autoReturnMs);
+      } else if (action === 'lean') {
+        scheduleIdleCarousel();
+      } else {
+        clearTimeout(idleCarouselTimer);
+      }
+    }
+
+    function applyCharacter(ch) {
+      currentChar = ch;
+      const isGemini = (ch === 'gemini');
+      document.body.classList.toggle('theme-gemini', isGemini);
+      document.getElementById('brandName').textContent = isGemini ? 'Gemini 娘' : 'DeepSeek 娘';
+      if (currentAction === 'lean') setAction('lean');
+    }
+
+    updateCarouselUI();
+    scheduleIdleCarousel();
+
+    // ==================== Real-Time WebSocket + Zero-Gap PCM & Audio Queue ====================
+    let uiWs = null;
+    let activeAudioSrc = null;
+    let audioQueue = [];
+    let isPlayingQueue = false;
+    let streamFinished = true;
+    let isAwakeState = false;
+    let wakeListenTimer = null;
+    let activeTurnId = -1;
+    let pcmSources = [];
+    let nextPcmTime = 0;
+    const sfxBufferCache = new Map();
+
+    async function preloadSfxUrl(url) {
+      if (sfxBufferCache.has(url)) return sfxBufferCache.get(url);
+      unlockAudio();
+      if (!audioCtx) return null;
+      try {
+        const res = await fetch(url);
+        const arr = await res.arrayBuffer();
+        const buf = await audioCtx.decodeAudioData(arr);
+        sfxBufferCache.set(url, buf);
+        return buf;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    // Background pre-decode all 8 wake clips + follow-up chime after cold start settles (0ms wake playback)
+    setTimeout(async () => {
+      const urls = [
+        '/static/assets/sfx/wake_01.mp3', '/static/assets/sfx/wake_02.mp3',
+        '/static/assets/sfx/wake_03.mp3', '/static/assets/sfx/wake_04.mp3',
+        '/static/assets/sfx/wake_05.mp3', '/static/assets/sfx/wake_06.mp3',
+        '/static/assets/sfx/wake_07.mp3', '/static/assets/sfx/wake_08.mp3',
+        '/static/assets/sfx/followup_deepdeep.mp3'
+      ];
+      for (const u of urls) {
+        await preloadSfxUrl(u);
+      }
+    }, 3500);
+
+    function finishAllPlayback() {
+      if (isPlayingQueue || pcmSources.length > 0 || !streamFinished) return;
+      if (isAwakeState) {
+        setStateLabel('聆听中', true);
+      } else {
+        setStateLabel('待机中', false);
+      }
+      if (currentAction === 'sway') setAction('lean');
+      showBubbles(6000);
+      try { if (uiWs && uiWs.readyState === 1) uiWs.send(JSON.stringify({ type: 'playback_done' })); } catch (e) {}
+    }
+
+    function stopAllAudio() {
+      if (wakeListenTimer) { clearTimeout(wakeListenTimer); wakeListenTimer = null; }
+      audioQueue = [];
+      isPlayingQueue = false;
+      streamFinished = true;
+      nextPcmTime = 0;
+      for (const s of pcmSources) {
+        try { s.onended = null; s.stop(); } catch (e) {}
+      }
+      pcmSources = [];
+      try { if (activeAudioSrc) { activeAudioSrc.onended = null; activeAudioSrc.stop(); } } catch (e) {}
+      activeAudioSrc = null;
+      try { ttsAudio.pause(); ttsAudio.currentTime = 0; } catch (e) {}
+      if (!isAwakeState) setStateLabel('待机中', false);
+      if (currentAction === 'sway') setAction('lean');
+    }
+
+    function schedulePcmChunk(b64, sr = 24000, rate) {
+      if (!b64) return;
+      unlockAudio();
+      if (!audioCtx) return;
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      try {
+        const bin = atob(b64);
+        const len = bin.length >> 1;
+        if (len <= 0) return;
+        const buf = audioCtx.createBuffer(1, len, sr);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          let lo = bin.charCodeAt(i * 2);
+          let hi = bin.charCodeAt(i * 2 + 1);
+          let v = (hi << 8) | lo;
+          if (v >= 0x8000) v -= 0x10000;
+          ch[i] = v / 32768.0;
+        }
+        const effectiveRate = userPlayRate || rate || 1.05;
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = effectiveRate;
+        src.connect(getAudioOutNode());
+
+        const now = audioCtx.currentTime;
+        const startAt = Math.max(now + 0.03, nextPcmTime);
+        nextPcmTime = startAt + (buf.duration / effectiveRate);
+
+        pcmSources.push(src);
+        startVoiceFftLoop();
+        setStateLabel('说话中', true);
+        if (currentAction === 'lean') setAction('sway');
+
+        src.onended = () => {
+          pcmSources = pcmSources.filter(x => x !== src);
+          finishAllPlayback();
+        };
+        src.start(startAt);
+      } catch (e) {}
+    }
+
+    async function enqueueAudioChunk(audioUrl, rate, isWake = false) {
+      if (!audioUrl) return;
+      unlockAudio();
+      const effectiveRate = userPlayRate || rate || 1.05;
+      const entry = { url: audioUrl, rate: effectiveRate, isWake: !!isWake, bufPromise: null };
+      if (sfxBufferCache.has(audioUrl)) {
+        entry.bufPromise = Promise.resolve(sfxBufferCache.get(audioUrl));
+      } else if (audioCtx) {
+        entry.bufPromise = fetch(audioUrl)
+          .then(r => r.arrayBuffer())
+          .then(arr => audioCtx.decodeAudioData(arr))
+          .then(buf => {
+            if (audioUrl.startsWith('/static/assets/sfx/')) sfxBufferCache.set(audioUrl, buf);
+            return buf;
+          })
+          .catch(() => null);
+      }
+      audioQueue.push(entry);
+      if (!isPlayingQueue) drainAudioQueue();
+    }
+
+    async function drainAudioQueue() {
+      if (isPlayingQueue) return;
+      isPlayingQueue = true;
+      let playedOnlyWake = true;
+      const firstIsWake = audioQueue.length > 0 && audioQueue[0].isWake;
+      if (!firstIsWake) {
+        setStateLabel('说话中', true);
+        if (currentAction === 'lean') setAction('sway');
+      }
+
+      while (audioQueue.length > 0) {
+        const entry = audioQueue.shift();
+        if (!entry.isWake) playedOnlyWake = false;
+        try {
+          if (entry.bufPromise && audioCtx) {
+            if (audioCtx.state === 'suspended') await audioCtx.resume();
+            const buf = await entry.bufPromise;
+            if (buf) {
+              await new Promise(resolve => {
+                const src = audioCtx.createBufferSource();
+                src.buffer = buf;
+                src.playbackRate.value = entry.rate || 1.08;
+                src.connect(getAudioOutNode());
+                activeAudioSrc = src;
+                startVoiceFftLoop();
+                src.onended = () => { if (activeAudioSrc === src) activeAudioSrc = null; resolve(); };
+                src.start(0);
+              });
+              continue;
+            }
+          }
+          await new Promise(resolve => {
+            ttsAudio.src = entry.url;
+            ttsAudio.playbackRate = entry.rate || 1.08;
+            ttsAudio.onended = resolve;
+            ttsAudio.onerror = resolve;
+            ttsAudio.play().catch(resolve);
+          });
+        } catch (e) {}
+      }
+
+      isPlayingQueue = false;
+      if (streamFinished) {
+        if (isAwakeState) {
+          setStateLabel('聆听中', true);
+        } else {
+          setStateLabel('待机中', false);
+        }
+        if (currentAction === 'sway') setAction('lean');
+        showBubbles(6000);
+        if (!playedOnlyWake) {
+          try { if (uiWs && uiWs.readyState === 1) uiWs.send(JSON.stringify({ type: 'playback_done' })); } catch (e) {}
+        }
+      }
+    }
+
+    function connectUIWebSocket() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      uiWs = new WebSocket(`${proto}//${location.host}/ws/ui`);
+      uiWs.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'stop_audio') {
+            stopAllAudio();
+          } else if (msg.type === 'wake') {
+            document.body.classList.remove('dim-mode');
+            const isKwsWake = (typeof msg.unmute_ms === 'number');
+            if (wakeListenTimer) { clearTimeout(wakeListenTimer); wakeListenTimer = null; }
+            setBubbleText(msg.reply || '我在！', 0);
+            streamFinished = true;
+            if (isKwsWake) {
+              isAwakeState = true;
+              setStateLabel('唤醒中', true);
+              wakeListenTimer = setTimeout(() => {
+                wakeListenTimer = null;
+                if (isAwakeState) setStateLabel('聆听中', true);
+              }, Math.max(0, msg.unmute_ms));
+            }
+            enqueueAudioChunk(msg.audio_url, msg.rate, isKwsWake);
+            // Delay video switch slightly so wake audio starts with zero main-thread decode hitch
+            setTimeout(() => setAction('wave', 6000), 60);
+          } else if (msg.type === 'stream_start') {
+            activeTurnId = msg.turn_id;
+            streamFinished = false;
+            isAwakeState = false;
+            if (wakeListenTimer) { clearTimeout(wakeListenTimer); wakeListenTimer = null; }
+            document.body.classList.remove('dim-mode');
+            setStateLabel('思考中', true);
+            setBubbleText('…', 0);
+          } else if (msg.type === 'stream_delta') {
+            if (msg.turn_id === activeTurnId) {
+              setBubbleText(msg.full, 0);
+            }
+          } else if (msg.type === 'pcm_chunk') {
+            if (msg.turn_id === activeTurnId) {
+              schedulePcmChunk(msg.b64, msg.sr || 24000, msg.rate);
+            }
+          } else if (msg.type === 'audio_chunk') {
+            if (msg.turn_id === activeTurnId) {
+              enqueueAudioChunk(msg.audio_url, msg.rate, false);
+            }
+          } else if (msg.type === 'stream_end') {
+            if (msg.turn_id === activeTurnId) {
+              streamFinished = true;
+              const stillBusy = isPlayingQueue || pcmSources.length > 0;
+              if (msg.full) setBubbleText(msg.full, stillBusy ? 0 : 6000);
+              finishAllPlayback();
+            }
+          } else if (msg.type === 'device_ctrl') {
+            if (window.AndroidCtrl) {
+              if (msg.cmd === 'brightness') window.AndroidCtrl.setBrightness(msg.percent);
+              else if (msg.cmd === 'volume') window.AndroidCtrl.setVolume(msg.percent);
+            }
+          } else if (msg.type === 'action') {
+            const autoMs = (msg.action === 'wave' || msg.action === 'drowsy') ? 7000 : 0;
+            setAction(msg.action, autoMs);
+          } else if (msg.type === 'character') {
+            applyCharacter(msg.character);
+          } else if (msg.type === 'followup_chime') {
+            playDingDongChime();
+          } else if (msg.type === 'background') {
+            applyBackground(msg.background);
+          } else if (msg.type === 'weather_fx') {
+            weatherFxMode = msg.mode || 'auto';
+            syncWeatherFx();
+          } else if (msg.type === 'reload_ui') {
+            location.reload();
+          } else if (msg.type === 'network') {
+            if (offlineBadge) offlineBadge.classList.toggle('show', !msg.online);
+          } else if (msg.type === 'state') {
+            isAwakeState = !!msg.awake;
+            micPill.classList.toggle('awake', isAwakeState);
+            if (msg.mic_status) micText.textContent = msg.mic_status;
+            if (!isAwakeState && wakeListenTimer) {
+              clearTimeout(wakeListenTimer);
+              wakeListenTimer = null;
+            }
+            if (isAwakeState && !isPlayingQueue && streamFinished) {
+              setStateLabel('聆听中', true);
+            } else if (!isAwakeState && !isPlayingQueue && streamFinished) {
+              setStateLabel('待机中', false);
+            }
+          } else if (msg.type === 'rms' && spWaveBars) {
+            const scale = 0.65 + (msg.level || 0) * 1.15;
+            spWaveBars.style.transform = `scaleY(${scale.toFixed(2)})`;
+          }
+        } catch (e) {}
+      };
+      uiWs.onclose = () => setTimeout(connectUIWebSocket, 1500);
+    }
+    connectUIWebSocket();
+
+    async function playSpeech(text, audioUrl) {
+      setBubbleText(text, 0);
+      streamFinished = true;
+      document.body.classList.remove('dim-mode');
+      if (audioUrl) {
+        enqueueAudioChunk(audioUrl);
+      } else {
+        showBubbles(6000);
+      }
+    }
+
+    function shortCdLabel(item) { return item.id === 'gf' ? '生日' : item.label; }
+    function renderCountdownCard() {
+      if (!cdList.length) return;
+      const cur = cdList[cdIndex % cdList.length];
+      const lbl = `${cur.label}倒计时`;
+      const val = cur.days === 0 ? 'TODAY!' : `${cur.days} 天`;
+      const others = cdList.filter((_, i) => i !== (cdIndex % cdList.length))
+        .map(x => `${shortCdLabel(x)}${x.days}天`).join(' · ');
+
+      document.getElementById('cdLabel').textContent = lbl;
+      document.getElementById('cdDate').textContent = cur.date;
+      document.getElementById('cdVal').textContent = val;
+      document.getElementById('cdAll').textContent = others;
+
+      document.getElementById('spCdLabel').textContent = lbl;
+      document.getElementById('spCdDate').textContent = cur.date;
+      document.getElementById('spCdVal').textContent = val;
+      document.getElementById('spCdAll').textContent = others;
+    }
+    setInterval(() => { cdIndex++; renderCountdownCard(); }, 5000);
+    document.getElementById('cardCountdown').onclick = () => { cdIndex++; renderCountdownCard(); };
+    document.getElementById('spCdCell').onclick = () => { cdIndex++; renderCountdownCard(); };
+
+    const followupChimeUrl = '/static/assets/sfx/followup_deepdeep.mp3';
+    const followupChimeAudio = new Audio(followupChimeUrl);
+    followupChimeAudio.preload = 'auto';
+    function playDingDongChime() {
+      try {
+        unlockAudio();
+        const cached = sfxBufferCache.get(followupChimeUrl);
+        if (cached && audioCtx) {
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const src = audioCtx.createBufferSource();
+          src.buffer = cached;
+          src.connect(getAudioOutNode());
+          activeAudioSrc = src;
+          startVoiceFftLoop();
+          src.onended = () => { if (activeAudioSrc === src) activeAudioSrc = null; };
+          src.start(0);
+          return;
+        }
+        followupChimeAudio.currentTime = 0;
+        followupChimeAudio.volume = 1.0;
+        followupChimeAudio.play().catch(() => {});
+      } catch (e) {}
+    }
+
+    function applyBackground(bg) {
+      let eff = bg || 'auto';
+      if (eff === 'auto') {
+        const h = new Date().getHours();
+        if (h < 6 || h >= 18) {
+          eff = 'twilight';
+        } else if (lastSolarTermFx === 'snow') {
+          eff = 'winter_snow';
+        } else if (lastSolarTermFx === 'leaves') {
+          eff = 'autumn_maple';
+        } else {
+          eff = 'daylight';
+        }
+      }
+      document.body.classList.remove('bg-twilight', 'bg-daylight', 'bg-winter-snow', 'bg-autumn-maple', 'bg-sky-garden');
+      if (eff === 'daylight') document.body.classList.add('bg-daylight');
+      else if (eff === 'winter_snow') document.body.classList.add('bg-winter-snow');
+      else if (eff === 'autumn_maple') document.body.classList.add('bg-autumn-maple');
+      else if (eff === 'sky_garden') document.body.classList.add('bg-sky-garden');
+      else if (eff === 'twilight' && layoutMode === 'split') document.body.classList.add('bg-twilight');
+      document.querySelectorAll('#spSceneSeg .sp-scene-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.bg === eff);
+      });
+    }
+
+    // ==================== Adreno 640 WebGL Real-Time Weather & 24 Solar Term Particle Engine ====================
+    let weatherFxMode = 'auto';
+    let lastWmoCode = 0;
+    let lastSolarTermFx = 'snow';
+    let activeWeatherFx = 'snow';
+
+    function resolveWeatherFx() {
+      if (weatherFxMode && weatherFxMode !== 'auto') return weatherFxMode;
+      const c = Number(lastWmoCode) || 0;
+      if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 'snow';
+      if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95) return 'rain';
+      if (lastSolarTermFx) return lastSolarTermFx;
+      const h = new Date().getHours();
+      return (h >= 6 && h < 18) ? 'sun' : 'night';
+    }
+
+    function syncWeatherFx() {
+      activeWeatherFx = resolveWeatherFx();
+    }
+
+    (function initWebglWeatherEngine() {
+      const cvs = document.getElementById('weatherCanvas');
+      if (!cvs) return;
+      const wgl = cvs.getContext('webgl', {
+        alpha: true, premultipliedAlpha: true, antialias: false,
+        depth: false, stencil: false, powerPreference: 'low-power'
+      });
+      if (!wgl) return;
+
+      const vs = `
+        attribute vec2 a_pos;
+        attribute float a_size;
+        attribute float a_alpha;
+        varying float v_alpha;
+        void main() {
+          v_alpha = a_alpha;
+          gl_Position = vec4(a_pos, 0.0, 1.0);
+          gl_PointSize = a_size;
+        }`;
+      const fs = `
+        precision mediump float;
+        uniform vec3 u_color;
+        uniform float u_mode; // 0=soft dot, 1=rain streak, 2=petal/leaf ellipse
+        varying float v_alpha;
+        void main() {
+          vec2 p = gl_PointCoord - vec2(0.5);
+          float a = 0.0;
+          if (u_mode > 1.5) {
+            // Soft tilted petal / leaf silhouette
+            float rx = p.x * 0.80 - p.y * 0.60;
+            float ry = p.x * 0.60 + p.y * 0.80;
+            float d = length(vec2(rx * 1.15, ry * 2.15));
+            a = smoothstep(0.5, 0.14, d) * v_alpha;
+          } else if (u_mode > 0.5) {
+            // Slanted luminous raindrop streak
+            float rx = p.x * 0.94 + p.y * 0.34;
+            float ry = -p.x * 0.34 + p.y * 0.94;
+            float dx = smoothstep(0.11, 0.02, abs(rx));
+            float dy = smoothstep(0.5, 0.0, abs(ry));
+            a = dx * dy * v_alpha;
+          } else {
+            float d = length(p);
+            a = smoothstep(0.5, 0.06, d) * v_alpha;
+          }
+          gl_FragColor = vec4(u_color * a, a);
+        }`;
+
+      const compile = (type, src) => {
+        const s = wgl.createShader(type);
+        wgl.shaderSource(s, src);
+        wgl.compileShader(s);
+        return s;
+      };
+      const prog = wgl.createProgram();
+      wgl.attachShader(prog, compile(wgl.VERTEX_SHADER, vs));
+      wgl.attachShader(prog, compile(wgl.FRAGMENT_SHADER, fs));
+      wgl.linkProgram(prog);
+      wgl.useProgram(prog);
+
+      const N = 110;
+      const data = new Float32Array(N * 4); // x, y, size, alpha
+      const state = [];
+      for (let i = 0; i < N; i++) {
+        state.push({
+          x: Math.random() * 2 - 1,
+          y: Math.random() * 2 - 1,
+          vx: (Math.random() - 0.5) * 0.002,
+          vy: 0.002 + Math.random() * 0.005,
+          phase: Math.random() * Math.PI * 2,
+          scale: 0.5 + Math.random() * 1.1
+        });
+      }
+
+      const vbo = wgl.createBuffer();
+      wgl.bindBuffer(wgl.ARRAY_BUFFER, vbo);
+      const aPos = wgl.getAttribLocation(prog, 'a_pos');
+      const aSize = wgl.getAttribLocation(prog, 'a_size');
+      const aAlpha = wgl.getAttribLocation(prog, 'a_alpha');
+      const uColor = wgl.getUniformLocation(prog, 'u_color');
+      const uMode = wgl.getUniformLocation(prog, 'u_mode');
+
+      wgl.enableVertexAttribArray(aPos);
+      wgl.vertexAttribPointer(aPos, 2, wgl.FLOAT, false, 16, 0);
+      wgl.enableVertexAttribArray(aSize);
+      wgl.vertexAttribPointer(aSize, 1, wgl.FLOAT, false, 16, 8);
+      wgl.enableVertexAttribArray(aAlpha);
+      wgl.vertexAttribPointer(aAlpha, 1, wgl.FLOAT, false, 16, 12);
+
+      wgl.enable(wgl.BLEND);
+      wgl.blendFunc(wgl.ONE, wgl.ONE_MINUS_SRC_ALPHA);
+
+      function resize() {
+        const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+        const w = Math.max(1, Math.floor(window.innerWidth * dpr * 0.75));
+        const h = Math.max(1, Math.floor(window.innerHeight * dpr * 0.75));
+        if (cvs.width !== w || cvs.height !== h) {
+          cvs.width = w;
+          cvs.height = h;
+          wgl.viewport(0, 0, w, h);
+        }
+      }
+      resize();
+      window.addEventListener('resize', resize);
+
+      let lastFrameTs = 0;
+      let meteorTimer = 0;
+      let meteor = { active: false, x: 0.8, y: 0.9, vx: -0.045, vy: -0.025, life: 0 };
+
+      function step(ts) {
+        requestAnimationFrame(step);
+        if (document.hidden) return;
+        const fx = activeWeatherFx;
+        const minInterval = (fx === 'rain' || fx === 'snow' || fx === 'petals' || fx === 'leaves') ? 33 : 50;
+        if (ts - lastFrameTs < minInterval) return;
+        lastFrameTs = ts;
+
+        if (fx === 'off' || document.body.classList.contains('dim-mode')) {
+          wgl.clearColor(0, 0, 0, 0);
+          wgl.clear(wgl.COLOR_BUFFER_BIT);
+          return;
+        }
+
+        const t = ts * 0.001;
+        let count = N;
+
+        if (fx === 'rain') {
+          wgl.uniform3f(uColor, 0.76, 0.90, 1.0);
+          wgl.uniform1f(uMode, 1.0);
+          for (let i = 0; i < N; i++) {
+            const p = state[i];
+            p.x -= 0.011 * p.scale;
+            p.y -= 0.048 * p.scale;
+            if (p.y < -1.1) { p.y = 1.1; p.x = Math.random() * 2.4 - 1.0; }
+            if (p.x < -1.2) p.x = 1.2;
+            const o = i * 4;
+            data[o] = p.x; data[o + 1] = p.y;
+            data[o + 2] = 16.0 * p.scale;
+            data[o + 3] = 0.42 * p.scale;
+          }
+        } else if (fx === 'snow') {
+          count = 85;
+          wgl.uniform3f(uColor, 0.94, 0.98, 1.0);
+          wgl.uniform1f(uMode, 0.0);
+          for (let i = 0; i < count; i++) {
+            const p = state[i];
+            p.x += Math.sin(t * 0.9 + p.phase) * 0.0022;
+            p.y -= 0.0048 * p.scale;
+            if (p.y < -1.08) { p.y = 1.08; p.x = Math.random() * 2 - 1; }
+            const o = i * 4;
+            data[o] = p.x; data[o + 1] = p.y;
+            data[o + 2] = 6.2 * p.scale;
+            data[o + 3] = 0.58 * p.scale;
+          }
+        } else if (fx === 'petals') {
+          // Spring solar terms: drifting soft pink cherry blossom petals
+          count = 56;
+          wgl.uniform3f(uColor, 1.0, 0.78, 0.87);
+          wgl.uniform1f(uMode, 2.0);
+          for (let i = 0; i < count; i++) {
+            const p = state[i];
+            p.x += (0.0032 + Math.sin(t * 1.1 + p.phase) * 0.0028) * p.scale;
+            p.y -= 0.0052 * p.scale;
+            if (p.y < -1.1) { p.y = 1.1; p.x = Math.random() * 2.2 - 1.2; }
+            if (p.x > 1.15) p.x = -1.15;
+            const o = i * 4;
+            data[o] = p.x; data[o + 1] = p.y;
+            data[o + 2] = 11.5 * p.scale;
+            data[o + 3] = 0.62 * (0.65 + 0.35 * Math.sin(t * 1.8 + p.phase));
+          }
+        } else if (fx === 'leaves') {
+          // Autumn solar terms: fluttering warm amber ginkgo/maple leaves
+          count = 48;
+          wgl.uniform3f(uColor, 1.0, 0.64, 0.24);
+          wgl.uniform1f(uMode, 2.0);
+          for (let i = 0; i < count; i++) {
+            const p = state[i];
+            p.x += (Math.sin(t * 1.2 + p.phase) * 0.0042 - 0.0018) * p.scale;
+            p.y -= 0.0058 * p.scale;
+            if (p.y < -1.1) { p.y = 1.1; p.x = Math.random() * 2.2 - 1.0; }
+            if (p.x < -1.15) p.x = 1.15;
+            const o = i * 4;
+            data[o] = p.x; data[o + 1] = p.y;
+            data[o + 2] = 13.0 * p.scale;
+            data[o + 3] = 0.65 * (0.6 + 0.4 * Math.sin(t * 1.5 + p.phase));
+          }
+        } else if (fx === 'fireflies') {
+          // Summer solar terms: warm bioluminescent wandering fireflies
+          count = 45;
+          wgl.uniform3f(uColor, 0.84, 1.0, 0.52);
+          wgl.uniform1f(uMode, 0.0);
+          for (let i = 0; i < count; i++) {
+            const p = state[i];
+            p.x += Math.cos(t * 0.7 + p.phase) * 0.0022;
+            p.y += Math.sin(t * 0.6 + p.phase * 1.3) * 0.0018;
+            if (p.x > 1.05) p.x = -1.05; else if (p.x < -1.05) p.x = 1.05;
+            if (p.y > 1.05) p.y = -1.05; else if (p.y < -1.05) p.y = 1.05;
+            const o = i * 4;
+            data[o] = p.x; data[o + 1] = p.y;
+            data[o + 2] = 8.5 * p.scale;
+            data[o + 3] = 0.12 + 0.68 * Math.pow(0.5 + 0.5 * Math.sin(t * 2.4 + p.phase), 2.0);
+          }
+        } else if (fx === 'sun') {
+          count = 55;
+          wgl.uniform3f(uColor, 1.0, 0.93, 0.72);
+          wgl.uniform1f(uMode, 0.0);
+          for (let i = 0; i < count; i++) {
+            const p = state[i];
+            p.x += Math.sin(t * 0.45 + p.phase) * 0.0009;
+            p.y += 0.0014 * p.scale;
+            if (p.y > 1.08) { p.y = -1.08; p.x = Math.random() * 2 - 1; }
+            const o = i * 4;
+            data[o] = p.x; data[o + 1] = p.y;
+            data[o + 2] = 5.5 * p.scale;
+            data[o + 3] = (0.18 + 0.22 * (0.5 + 0.5 * Math.sin(t * 1.4 + p.phase)));
+          }
+        } else {
+          // Starry night + occasional shooting star
+          count = 65;
+          wgl.uniform3f(uColor, 0.78, 0.91, 1.0);
+          wgl.uniform1f(uMode, 0.0);
+          for (let i = 0; i < count - 1; i++) {
+            const p = state[i];
+            p.y += 0.0005 * p.scale;
+            if (p.y > 1.05) { p.y = -1.05; p.x = Math.random() * 2 - 1; }
+            const o = i * 4;
+            data[o] = p.x; data[o + 1] = p.y;
+            data[o + 2] = 4.2 * p.scale;
+            data[o + 3] = 0.14 + 0.42 * (0.5 + 0.5 * Math.sin(t * 2.1 + p.phase));
+          }
+          meteorTimer++;
+          if (!meteor.active && meteorTimer > 160 && Math.random() < 0.03) {
+            meteor = { active: true, x: 0.2 + Math.random() * 0.8, y: 0.65 + Math.random() * 0.35, vx: -0.042, vy: -0.022, life: 22 };
+            meteorTimer = 0;
+          }
+          const mo = (count - 1) * 4;
+          if (meteor.active) {
+            meteor.x += meteor.vx; meteor.y += meteor.vy; meteor.life--;
+            data[mo] = meteor.x; data[mo + 1] = meteor.y;
+            data[mo + 2] = 10.0;
+            data[mo + 3] = Math.max(0, meteor.life / 22.0);
+            if (meteor.life <= 0) meteor.active = false;
+          } else {
+            data[mo] = 2.0; data[mo + 1] = 2.0; data[mo + 2] = 0; data[mo + 3] = 0;
+          }
+        }
+
+        wgl.clearColor(0, 0, 0, 0);
+        wgl.clear(wgl.COLOR_BUFFER_BIT);
+        wgl.bindBuffer(wgl.ARRAY_BUFFER, vbo);
+        wgl.bufferData(wgl.ARRAY_BUFFER, data.subarray(0, count * 4), wgl.DYNAMIC_DRAW);
+        wgl.drawArrays(wgl.POINTS, 0, count);
+      }
+      requestAnimationFrame(step);
+    })();
+
+    // Wire Quick Scene + Brightness/Volume Micro-Control Bar
+    let quickBri = parseInt(localStorage.getItem('catgirl_bri') || '55', 10);
+    let quickVol = parseInt(localStorage.getItem('catgirl_vol') || '65', 10);
+    const spBriVal = document.getElementById('spBriVal');
+    const spVolVal = document.getElementById('spVolVal');
+    if (spBriVal) spBriVal.textContent = quickBri + '%';
+    if (spVolVal) spVolVal.textContent = quickVol + '%';
+
+    document.querySelectorAll('#spSceneSeg .sp-scene-btn').forEach(btn => {
+      btn.onclick = () => {
+        const bg = btn.dataset.bg;
+        applyBackground(bg);
+        fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ background: bg }),
+        }).catch(() => {});
+      };
+    });
+    function adjustBri(delta) {
+      quickBri = Math.max(8, Math.min(100, quickBri + delta));
+      localStorage.setItem('catgirl_bri', String(quickBri));
+      if (spBriVal) spBriVal.textContent = quickBri + '%';
+      if (window.AndroidCtrl) window.AndroidCtrl.setBrightness(quickBri);
+    }
+    function adjustVol(delta) {
+      quickVol = Math.max(0, Math.min(100, quickVol + delta));
+      localStorage.setItem('catgirl_vol', String(quickVol));
+      if (spVolVal) spVolVal.textContent = quickVol + '%';
+      if (window.AndroidCtrl) window.AndroidCtrl.setVolume(quickVol);
+    }
+    const btnBriDown = document.getElementById('btnBriDown');
+    const btnBriUp = document.getElementById('btnBriUp');
+    const btnVolDown = document.getElementById('btnVolDown');
+    const btnVolUp = document.getElementById('btnVolUp');
+    if (btnBriDown) btnBriDown.onclick = () => adjustBri(-15);
+    if (btnBriUp) btnBriUp.onclick = () => adjustBri(15);
+    if (btnVolDown) btnVolDown.onclick = () => adjustVol(-15);
+    if (btnVolUp) btnVolUp.onclick = () => adjustVol(15);
+
+    async function pollStatus() {
+      try {
+        const res = await fetch(`/api/status?since=${lastEventSeq}`);
+        const d = await res.json();
+
+        const stName = d.solar_term && d.solar_term.current ? ` · ${d.solar_term.current}` : '';
+        const dateStr = `${d.date} ${d.weekday}${stName}`;
+        const cityStr = `${d.weather.city}天气`;
+        const weatherStr = `${d.weather.temp} ${d.weather.desc}`;
+        const humStr = `湿度 ${d.weather.humidity}`;
+
+        if (d.background) applyBackground(d.background);
+        if (typeof d.network_online === 'boolean' && offlineBadge) {
+          offlineBadge.classList.toggle('show', !d.network_online);
+        }
+        if (d.weather && typeof d.weather.code === 'number') lastWmoCode = d.weather.code;
+        if (d.solar_term && d.solar_term.fx) lastSolarTermFx = d.solar_term.fx;
+        if (d.weather_fx_mode) weatherFxMode = d.weather_fx_mode;
+        syncWeatherFx();
+        document.getElementById('clockVal').textContent = d.time;
+        document.getElementById('dateSub').textContent = dateStr;
+        const ncT = document.getElementById('nightClockTime');
+        const ncD = document.getElementById('nightClockDate');
+        if (ncT) ncT.textContent = d.time;
+        if (ncD) ncD.textContent = dateStr;
+        document.getElementById('cityTitle').textContent = cityStr;
+        document.getElementById('weatherVal').textContent = weatherStr;
+        document.getElementById('humSub').textContent = humStr;
+
+        document.getElementById('spClock').textContent = d.time;
+        document.getElementById('spDate').textContent = dateStr;
+        document.getElementById('spCity').textContent = cityStr;
+        document.getElementById('spWeather').textContent = weatherStr;
+        document.getElementById('spHum').textContent = humStr;
+
+        const b = d.battery;
+        const statusTxt = b.status === 'BYPASS' ? '直供电中' : (b.status === 'Charging' ? '充电中' : '旁路待机');
+        const battLine = b.capacity >= 0 ? `${b.capacity}% · ${b.temp_c}°C` : '--';
+        const ncMeta = document.getElementById('nightClockMeta');
+        if (ncMeta) {
+          const battShort = b.capacity >= 0 ? `${b.capacity}% ${statusTxt}` : statusTxt;
+          ncMeta.textContent = `${cityStr} ${weatherStr}  ·  ${battShort}`;
+        }
+        document.getElementById('currVal').textContent = b.current_a;
+        document.getElementById('battSub').textContent = battLine;
+        document.getElementById('battBadge').textContent = statusTxt;
+        const hudBar = document.getElementById('hudBattBar');
+        if (hudBar && b.capacity >= 0) hudBar.style.width = `${Math.max(5, Math.min(100, b.capacity))}%`;
+
+        document.getElementById('spCurr').textContent = b.current_a;
+        document.getElementById('spBattSub').textContent = battLine;
+        const spBadge = document.getElementById('spBattBadge');
+        if (spBadge) spBadge.textContent = statusTxt;
+
+        const balStr = `¥${d.balance.total}`;
+        document.getElementById('balVal').textContent = balStr;
+        document.getElementById('balCur').textContent = d.balance.currency;
+        document.getElementById('spBal').textContent = balStr;
+        document.getElementById('spCur').textContent = d.balance.currency;
+
+        cdList = d.countdowns || [];
+        renderCountdownCard();
+
+        micPill.classList.toggle('awake', !!d.awake);
+        micText.textContent = d.mic_status;
+        if (d.awake && spState.textContent === '待机中') {
+          setStateLabel('聆听中', true);
+        } else if (!d.awake && spState.textContent === '聆听中') {
+          setStateLabel('待机中', false);
+        }
+
+        if (!voicesLoaded && d.voices) {
+          const opts = d.voices.map(v => `<option value="${v.id}">${v.name}</option>`).join('');
+          voiceSelect.innerHTML = opts;
+          voiceSelect.value = d.voice;
+          spVoiceSelect.innerHTML = opts;
+          spVoiceSelect.value = d.voice;
+          voicesLoaded = true;
+        }
+
+        if (!seqSynced) {
+          lastEventSeq = d.event_seq || 0;
+          seqSynced = true;
+          if (d.character && d.character !== currentChar) applyCharacter(d.character);
+        } else if (d.events && d.events.length) {
+          for (const ev of d.events) {
+            lastEventSeq = Math.max(lastEventSeq, ev.seq);
+            if (ev.type === 'character') applyCharacter(ev.character);
+            else if (ev.type === 'action') {
+              const autoMs = (ev.action === 'wave' || ev.action === 'drowsy') ? 7000 : 0;
+              setAction(ev.action, autoMs);
+            } else if (ev.type === 'speak') {
+              playSpeech(ev.reply, ev.audio_url);
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    function haptic(style = 'tick') {
+      try { if (window.AndroidCtrl && window.AndroidCtrl.haptic) window.AndroidCtrl.haptic(style); } catch (e) {}
+    }
+
+    const nightClockOverlay = document.getElementById('nightClockOverlay');
+    const offlineBadge = document.getElementById('offlineBadge');
+    let darkLuxStreak = 0;
+    let nightClockManual = false;
+    if (nightClockOverlay) {
+      nightClockOverlay.onclick = () => {
+        haptic('tick');
+        nightClockOverlay.classList.remove('show');
+        nightClockManual = false;
+        darkLuxStreak = 0;
+        lastInterruptAtMs = Date.now();
+      };
+    }
+    const btnNightClock = document.getElementById('btnNightClock');
+    if (btnNightClock && nightClockOverlay) {
+      btnNightClock.onclick = () => {
+        haptic('click');
+        nightClockManual = true;
+        nightClockOverlay.classList.add('show');
+      };
+    }
+
+    let pokeInFlight = false;
+    let lastPokeAtMs = 0;
+    let lastInterruptAtMs = 0;
+
+    async function greetNow() {
+      const now = Date.now();
+      if (nightClockOverlay && nightClockOverlay.classList.contains('show')) {
+        haptic('tick');
+        nightClockOverlay.classList.remove('show');
+        darkLuxStreak = 0;
+        lastInterruptAtMs = now;
+        return;
+      }
+      if (document.body.classList.contains('dim-mode')) {
+        haptic('tick');
+        document.body.classList.remove('dim-mode');
+        lastInterruptAtMs = now;
+        return;
+      }
+      // Tap-to-interrupt if currently speaking!
+      if (isPlayingQueue || pcmSources.length > 0 || !streamFinished) {
+        if (now - lastInterruptAtMs < 500) return;
+        lastInterruptAtMs = now;
+        haptic('tick');
+        stopAllAudio();
+        fetch('/api/sensor_event', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ event: 'air_stop' }) }).catch(() => {});
+        setBubbleText('好哒，我先安静~', 2500);
+        return;
+      }
+      // Anti-race debounce & in-flight lock: ignore rapid multi-taps or taps right after interrupt
+      if (pokeInFlight || (now - lastPokeAtMs) < 3000 || (now - lastInterruptAtMs) < 900) {
+        return;
+      }
+      pokeInFlight = true;
+      lastPokeAtMs = now;
+      haptic('click');
+      try {
+        await fetch('/api/poke', { method: 'POST' });
+      } catch (e) {
+      } finally {
+        pokeInFlight = false;
+      }
+    }
+
+    if (charCanvas) charCanvas.onclick = greetNow;
+    Object.values(VIDS).forEach(v => { v.onclick = greetNow; });
+    document.getElementById('chibiMascot').onclick = greetNow;
+
+    document.getElementById('btnSwitchChar').onclick = () => {
+      const next = currentChar === 'deepseek' ? 'gemini' : 'deepseek';
+      applyCharacter(next);
+      fetch('/api/action', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({character: next}) });
+    };
+    document.getElementById('btnWave').onclick = () => setAction('wave', 6800);
+    document.getElementById('btnCarousel').onclick = toggleIdleCarousel;
+    document.getElementById('btnDrowsy').onclick = () => setAction('drowsy', 7400);
+    document.getElementById('spBtnWave').onclick = () => setAction('wave', 6800);
+    document.getElementById('spBtnCarousel').onclick = toggleIdleCarousel;
+    document.getElementById('spBtnDrowsy').onclick = () => setAction('drowsy', 7400);
+    document.getElementById('spBubbleBox').onclick = greetNow;
+    document.getElementById('bubbleBox').onclick = greetNow;
+
+    async function changeVoice(val) {
+      voiceSelect.value = val;
+      spVoiceSelect.value = val;
+      await fetch('/api/voice', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({voice_id: val}) });
+    }
+    voiceSelect.onchange = () => changeVoice(voiceSelect.value);
+    spVoiceSelect.onchange = () => changeVoice(spVoiceSelect.value);
+
+    // Camera Presence + DeepSeek-V4.1-Flash Vision
+    let camStream = null, presenceOn = false, presenceTimer = null, prevGray = null, lastMotion = Date.now(), awayLong = false;
+    async function ensureCam() {
+      if (camStream) return true;
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15 } },
+          audio: false,
+        });
+        camVideo.srcObject = camStream;
+        await camVideo.play().catch(() => {});
+        await new Promise(r => setTimeout(r, 250));
+        return true;
+      } catch (e) {
+        setBubbleText('摄像头未授权，请在设置中允许权限~', 5000);
+        return false;
+      }
+    }
+    function releaseCamIfUnused() {
+      if (!gestureEnabled && !presenceOn && camStream) {
+        try { camStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+        camStream = null;
+        camVideo.srcObject = null;
+      }
+    }
+    async function doVision() {
+      if (!(await ensureCam())) return;
+      highlightDock('btnVision');
+      setBubbleText('让我看看主人桌前在干嘛…', 0);
+      camCanvas.width = 640; camCanvas.height = 480;
+      camCanvas.getContext('2d').drawImage(camVideo, 0, 0, 640, 480);
+      const b64 = camCanvas.toDataURL('image/jpeg', 0.78);
+      releaseCamIfUnused();
+      await fetch('/api/vision', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ image_base64: b64 }) });
+    }
+    document.getElementById('btnVision').onclick = doVision;
+    document.getElementById('spBtnVision').onclick = doVision;
+
+    async function togglePresence() {
+      const lbl = document.getElementById('presenceLbl');
+      const spLbl = document.getElementById('spPresenceLbl');
+      if (!presenceOn) {
+        if (!(await ensureCam())) return;
+        presenceOn = true; lastMotion = Date.now();
+        lbl.textContent = '守护中';
+        spLbl.textContent = '守护中';
+        highlightDock('btnPresence');
+        presenceTimer = setInterval(() => {
+          if (!camStream || camVideo.readyState < 2) return;
+          const w = 80, h = 60;
+          camCanvas.width = w; camCanvas.height = h;
+          const ctx = camCanvas.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(camVideo, 0, 0, w, h);
+          const data = ctx.getImageData(0, 0, w, h).data;
+          const gray = new Uint8Array(w * h);
+          let diff = 0;
+          for (let i = 0, j = 0; i < data.length; i += 4, j++) {
+            const g = (data[i]*77 + data[i+1]*150 + data[i+2]*29) >> 8;
+            gray[j] = g;
+            if (prevGray) diff += Math.abs(g - prevGray[j]);
+          }
+          prevGray = gray;
+          const now = Date.now();
+          if (diff / (w * h) > 6.5) {
+            if (document.body.classList.contains('dim-mode')) {
+              document.body.classList.remove('dim-mode');
+              if (awayLong) {
+                awayLong = false;
+                fetch('/api/presence', { method: 'POST' }).then(r => r.json()).then(d => playSpeech(d.reply, d.audio_url));
+              }
+            }
+            lastMotion = now;
+          } else {
+            if (now - lastMotion > 3 * 60 * 1000) document.body.classList.add('dim-mode');
+            if (now - lastMotion > 15 * 60 * 1000) awayLong = true;
+          }
+        }, 2000);
+      } else {
+        presenceOn = false; clearInterval(presenceTimer);
+        document.body.classList.remove('dim-mode');
+        lbl.textContent = '守护';
+        spLbl.textContent = '守护';
+      }
+    }
+    document.getElementById('btnPresence').onclick = togglePresence;
+    document.getElementById('spBtnPresence').onclick = togglePresence;
+
+    // OLED Burn-in pixel shift every 60s
+    let si = 0;
+    const shifts = [[0,0],[2,1],[3,-1],[1,-2],[-2,-1],[-3,1],[-1,2]];
+    const nightShifts = [[0,0],[10,5],[14,-6],[4,-10],[-10,-6],[-14,5],[-4,10]];
+    setInterval(() => {
+      si = (si + 1) % shifts.length;
+      apply3dParallax(parX, parY);
+      const ncIn = document.getElementById('nightClockInner');
+      if (ncIn) ncIn.style.transform = `translate(${nightShifts[si][0]}px, ${nightShifts[si][1]}px)`;
+    }, 60000);
+
+    // ==================== Pixel 4 Native Sensor Gestures (Light / Proximity / Accel) ====================
+    function playPresetVoice(text, sfxName) {
+      stopAllAudio();
+      setBubbleText(text, 0);
+      streamFinished = true;
+      enqueueAudioChunk(`/static/assets/sfx/${sfxName}.mp3`, userPlayRate);
+    }
+
+    let parX = 0, parY = 0;
+    function apply3dParallax(dx, dy) {
+      parX = dx; parY = dy;
+      const bg = document.getElementById('bgLayer');
+      if (bg) bg.style.transform = `translate3d(${(-dx * 14).toFixed(1)}px, ${(-dy * 10).toFixed(1)}px, 0)`;
+      const st = document.getElementById('stage');
+      if (st) st.style.transform = `translate3d(${(shifts[si][0] + dx * 4.5).toFixed(1)}px, ${(shifts[si][1] + dy * 3.2).toFixed(1)}px, 0)`;
+      if (charCanvas) charCanvas.style.transform = `translateX(calc(-50% + ${(dx * 7.5).toFixed(1)}px)) translateY(${(dy * 4.5).toFixed(1)}px)`;
+    }
+
+    window.onNativeSensor = (ev) => {
+      if (!ev || !ev.type) return;
+      if (ev.type === 'parallax') {
+        apply3dParallax(ev.x || 0, ev.y || 0);
+        return;
+      }
+      if (ev.type === 'lux') {
+        document.body.classList.toggle('night-dim', ev.lux >= 0 && ev.lux <= 4);
+        const h = new Date().getHours();
+        const isLateNight = (h >= 23 || h < 6);
+        if (isLateNight && ev.lux >= 0 && ev.lux <= 2) {
+          darkLuxStreak++;
+          if (darkLuxStreak >= 3 && nightClockOverlay && !isPlayingQueue && streamFinished) {
+            nightClockOverlay.classList.add('show');
+          }
+        } else {
+          darkLuxStreak = 0;
+          if (!nightClockManual && ev.lux >= 6 && nightClockOverlay) nightClockOverlay.classList.remove('show');
+        }
+      } else if (ev.type === 'air_wave_single') {
+        document.body.classList.remove('dim-mode');
+        if (isPlayingQueue || pcmSources.length > 0 || !streamFinished) {
+          stopAllAudio();
+          fetch('/api/sensor_event', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ event: 'air_stop' }) }).catch(() => {});
+          playPresetVoice('好哒，我先安静~', 'gesture_stop');
+        } else {
+          setAction('wave', 6500);
+          playPresetVoice('隔空挥手收到啦，主人有什么事吗？', 'gesture_wave');
+        }
+      } else if (ev.type === 'air_wave_double') {
+        document.body.classList.remove('dim-mode');
+        applyLayoutMode(layoutMode === 'split' ? 'hud' : 'split');
+        playPresetVoice('主题切换好啦，喜欢这个风格吗？', 'gesture_switch_mode');
+      } else if (ev.type === 'double_tap') {
+        document.body.classList.remove('dim-mode');
+      }
+    };
+
+    pollStatus();
+    setInterval(pollStatus, 4000);
+
+    // ==================== OLED Burn-In Pixel-Shift Protection (±2px every 4 min) ====================
+    const OLED_SHIFTS = [[0,0],[1.5,0],[1.5,1.5],[0,1.5],[-1.5,1.5],[-1.5,0],[-1.5,-1.5],[0,-1.5],[1.5,-1.5]];
+    let oledShiftIdx = 0;
+    setInterval(() => {
+      oledShiftIdx = (oledShiftIdx + 1) % OLED_SHIFTS.length;
+      const [dx, dy] = OLED_SHIFTS[oledShiftIdx];
+      const sp = document.querySelector('.split-panel');
+      const st = document.getElementById('stage');
+      if (sp) { sp.style.transition = 'transform 2.5s ease'; sp.style.transform = `translate3d(${dx}px,${dy}px,0)`; }
+      if (st) { st.style.transition = 'transform 2.5s ease'; st.style.transform = `translate3d(${dx}px,${dy}px,0)`; }
+    }, 240000);
+
+    // ==================== On-Demand Google MediaPipe Hand Gesture Engine (Default OFF) ====================
+    const gestureModal = document.getElementById('gestureModal');
+    const gPill = document.getElementById('gesturePill');
+    const btnToggleGesture = document.getElementById('btnToggleGesture');
+    const gmTipText = document.getElementById('gmTipText');
+    let gestureEnabled = localStorage.getItem('catgirl_gesture_on') === '1';
+    let mpRecognizer = null;
+    let mpLoopTimer = null;
+    let mpLoading = false;
+
+    const setGPill = (txt, active = false) => {
+      if (!gPill) return;
+      gPill.textContent = txt;
+      gPill.classList.toggle('idle', !active);
+    };
+
+    function updateGestureToggleUI() {
+      if (!btnToggleGesture) return;
+      btnToggleGesture.classList.toggle('is-on', gestureEnabled);
+      btnToggleGesture.textContent = gestureEnabled ? '关闭隔空手势' : '开启隔空手势';
+      if (gmTipText) {
+        gmTipText.textContent = gestureEnabled
+          ? '已开启：对着前摄比划约 0.4 秒即可练习点亮对应卡片'
+          : '默认关闭以保流畅；开启后对着前摄比划 0.4 秒即可练习点亮卡片';
+      }
+      if (!gestureEnabled) setGPill('手势 · 关', false);
+    }
+
+    gPill.onclick = () => { updateGestureToggleUI(); gestureModal.classList.add('show'); };
+    document.getElementById('btnCloseGesture').onclick = () => gestureModal.classList.remove('show');
+    gestureModal.onclick = (e) => { if (e.target === gestureModal) gestureModal.classList.remove('show'); };
+
+    // ==================== Built-in Starry-Ocean Settings Center Modal ====================
+    const settingsModal = document.getElementById('settingsModal');
+    const smMsg = document.getElementById('smMsg');
+
+    function renderSmCdList(items) {
+      const box = document.getElementById('smCdList');
+      box.innerHTML = '';
+      (items || []).forEach(it => {
+        const row = document.createElement('div');
+        row.className = 'sm-cd-row';
+        row.innerHTML = `
+          <input class="sm-input sm-cd-lbl" type="text" placeholder="名称" value="${(it.label || '').replace(/"/g, '&quot;')}" />
+          <input class="sm-input sm-cd-m" type="number" min="1" max="12" value="${it.month || 1}" />
+          <input class="sm-input sm-cd-d" type="number" min="1" max="31" value="${it.day || 1}" />
+          <button class="sm-btn danger" onclick="this.parentElement.remove()">删</button>
+        `;
+        box.appendChild(row);
+      });
+    }
+
+    async function openSettingsModal() {
+      smMsg.textContent = '';
+      settingsModal.classList.add('open');
+      try {
+        const [cfg, pres] = await Promise.all([
+          fetch('/api/config').then(r => r.json()),
+          fetch('/api/presence_status').then(r => r.json()),
+        ]);
+        document.getElementById('smDsMask').textContent = cfg.deepseek_api_key_mask ? ('已配 ' + cfg.deepseek_api_key_mask) : '未设置';
+        document.getElementById('smMmMask').textContent = cfg.mimo_api_key_mask ? ('已配 ' + cfg.mimo_api_key_mask) : '未设置';
+        const city = cfg.city_fallback || { name: '北京', lat: 39.9042, lon: 116.4074 };
+        document.getElementById('smCityName').value = city.name || '北京';
+        document.getElementById('smCityLat').value = city.lat ?? 37.7953;
+        document.getElementById('smCityLon').value = city.lon ?? 112.5670;
+        document.getElementById('smAdminUrl').textContent = cfg.admin_url || (location.origin + '/admin');
+        document.getElementById('smBgSelect').value = cfg.background || 'auto';
+        renderSmCdList(cfg.countdowns || []);
+        document.getElementById('smPresEn').checked = cfg.presence_enabled !== false;
+        document.getElementById('smPresInt').value = cfg.presence_interval_min || pres.interval_minutes || 5;
+        document.getElementById('smPresMiss').value = cfg.presence_misses_to_sleep || pres.misses_to_sleep || 2;
+        document.getElementById('smFaceStat').textContent =
+          `上次人脸=${pres.last_face_count} · 连续无人 ${pres.consecutive_misses}/${pres.misses_to_sleep}`;
+      } catch (e) {
+        smMsg.textContent = '加载失败：' + e.message;
+      }
+    }
+
+    document.getElementById('btnOpenSettings').onclick = openSettingsModal;
+    document.getElementById('btnCloseSettings').onclick = () => settingsModal.classList.remove('open');
+    settingsModal.onclick = (e) => { if (e.target === settingsModal) settingsModal.classList.remove('open'); };
+    document.querySelectorAll('.sm-tab').forEach(tab => {
+      tab.onclick = () => {
+        document.querySelectorAll('.sm-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.sm-pane').forEach(p => p.classList.remove('active'));
+        tab.classList.add('active');
+        document.getElementById(tab.dataset.pane).classList.add('active');
+      };
+    });
+    document.getElementById('smBtnAddCd').onclick = () => {
+      const box = document.getElementById('smCdList');
+      const row = document.createElement('div');
+      row.className = 'sm-cd-row';
+      row.innerHTML = `
+        <input class="sm-input sm-cd-lbl" type="text" placeholder="新倒计时" value="" />
+        <input class="sm-input sm-cd-m" type="number" min="1" max="12" value="1" />
+        <input class="sm-input sm-cd-d" type="number" min="1" max="31" value="1" />
+        <button class="sm-btn danger" onclick="this.parentElement.remove()">删</button>
+      `;
+      box.appendChild(row);
+    };
+    document.getElementById('smBtnGeo').onclick = async () => {
+      const q = document.getElementById('smCityName').value.trim();
+      if (!q) return;
+      smMsg.textContent = '定位中…';
+      try {
+        const d = await fetch('/api/geo?q=' + encodeURIComponent(q)).then(r => r.json());
+        const hit = (d.results || [])[0];
+        if (hit) {
+          document.getElementById('smCityName').value = hit.name;
+          document.getElementById('smCityLat').value = Number(hit.latitude).toFixed(4);
+          document.getElementById('smCityLon').value = Number(hit.longitude).toFixed(4);
+          smMsg.textContent = `已定位：${hit.name} (${Number(hit.latitude).toFixed(2)}, ${Number(hit.longitude).toFixed(2)})`;
+        } else {
+          smMsg.textContent = '未找到该城市';
+        }
+      } catch (e) { smMsg.textContent = '定位失败'; }
+    };
+    document.getElementById('smBtnFaceCheck').onclick = async () => {
+      smMsg.textContent = '正在检测前摄人脸…';
+      try {
+        const r = await fetch('/api/presence_check', { method: 'POST' }).then(x => x.json());
+        document.getElementById('smFaceStat').textContent =
+          `上次人脸=${r.last_face_count} · 连续无人 ${r.consecutive_misses}/${r.misses_to_sleep}`;
+        smMsg.textContent = `识别到 ${r.last_face_count} 张人脸`;
+      } catch (e) { smMsg.textContent = '检测失败'; }
+    };
+    document.getElementById('smBtnSave').onclick = async () => {
+      const cds = [];
+      document.querySelectorAll('#smCdList .sm-cd-row').forEach((row, i) => {
+        const label = row.querySelector('.sm-cd-lbl').value.trim();
+        const month = Math.max(1, Math.min(12, parseInt(row.querySelector('.sm-cd-m').value, 10) || 1));
+        const day = Math.max(1, Math.min(31, parseInt(row.querySelector('.sm-cd-d').value, 10) || 1));
+        if (label) cds.push({ id: 'cd_' + i, label, month, day });
+      });
+      const payload = {
+        city_fallback: {
+          name: document.getElementById('smCityName').value.trim() || '北京',
+          lat: parseFloat(document.getElementById('smCityLat').value) || 37.7953,
+          lon: parseFloat(document.getElementById('smCityLon').value) || 112.5670,
+        },
+        countdowns: cds,
+        background: document.getElementById('smBgSelect').value || 'auto',
+        presence_enabled: document.getElementById('smPresEn').checked,
+        presence_interval_min: Math.max(1, Math.min(60, parseInt(document.getElementById('smPresInt').value, 10) || 5)),
+        presence_misses_to_sleep: Math.max(1, Math.min(10, parseInt(document.getElementById('smPresMiss').value, 10) || 2)),
+      };
+      const dsKey = document.getElementById('smDsKey').value.trim();
+      const mmKey = document.getElementById('smMmKey').value.trim();
+      if (dsKey) payload.deepseek_api_key = dsKey;
+      if (mmKey) payload.mimo_api_key = mmKey;
+      smMsg.textContent = '保存中…';
+      try {
+        const r = await fetch('/api/config', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        }).then(x => x.json());
+        if (r.ok) {
+          document.getElementById('smDsKey').value = '';
+          document.getElementById('smMmKey').value = '';
+          smMsg.textContent = '已保存并生效！';
+          setTimeout(() => { pollStatus(); settingsModal.classList.remove('open'); }, 900);
+        }
+      } catch (e) { smMsg.textContent = '保存失败'; }
+    };
+
+    let practiceHighlightTimer = null;
+    function highlightPracticeCard(name) {
+      document.querySelectorAll('.gm-card').forEach(c => c.classList.toggle('matched', c.dataset.gesture === name));
+      clearTimeout(practiceHighlightTimer);
+      practiceHighlightTimer = setTimeout(() => {
+        document.querySelectorAll('.gm-card').forEach(c => c.classList.remove('matched'));
+      }, 1800);
+    }
+
+    function stopMediaPipeGestures() {
+      gestureEnabled = false;
+      try { localStorage.setItem('catgirl_gesture_on', '0'); } catch (e) {}
+      clearInterval(mpLoopTimer);
+      mpLoopTimer = null;
+      releaseCamIfUnused();
+      updateGestureToggleUI();
+    }
+
+    async function startMediaPipeGestures() {
+      if (mpLoading) return;
+      mpLoading = true;
+      gestureEnabled = true;
+      try { localStorage.setItem('catgirl_gesture_on', '1'); } catch (e) {}
+      updateGestureToggleUI();
+      setGPill('手势加载中…', false);
+      try {
+        const camOk = await ensureCam();
+        if (!camOk) { stopMediaPipeGestures(); mpLoading = false; return; }
+        if (!mpRecognizer) {
+          const mp = await import('/static/mediapipe/vision_bundle.mjs');
+          const vision = await mp.FilesetResolver.forVisionTasks('/static/mediapipe/wasm');
+          mpRecognizer = await mp.GestureRecognizer.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath: '/static/mediapipe/gesture_recognizer.task',
+              delegate: 'GPU',
+            },
+            runningMode: 'VIDEO',
+            numHands: 1,
+            minHandDetectionConfidence: 0.65,
+            minHandPresenceConfidence: 0.65,
+            minTrackingConfidence: 0.65,
+          });
+          console.log('[MediaPipe] GestureRecognizer READY (GPU)');
+        }
+        if (!gestureEnabled) { mpLoading = false; return; }
+        setGPill('手势 · 开', true);
+
+        let lastName = '';
+        let streak = 0;
+        let lastFireMs = 0;
+        let pillResetTimer = null;
+
+        function flashGesture(label) {
+          clearTimeout(pillResetTimer);
+          setGPill(label, true);
+          pillResetTimer = setTimeout(() => setGPill(gestureEnabled ? '手势 · 开' : '手势 · 关', gestureEnabled), 2400);
+        }
+
+        function handleGesture(name) {
+          document.body.classList.remove('dim-mode');
+          if (name === 'Open_Palm') {
+            if (isPlayingQueue || pcmSources.length > 0 || !streamFinished) {
+              flashGesture('张掌 · 静音');
+              stopAllAudio();
+              fetch('/api/sensor_event', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ event: 'air_stop' }) }).catch(() => {});
+              playPresetVoice('好哒，我先安静~', 'gesture_stop');
+            } else {
+              flashGesture('张掌 · 唤醒');
+              fetch('/api/sensor_event', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ event: 'double_tap' }) }).catch(() => {});
+            }
+          } else if (name === 'Victory') {
+            flashGesture('比耶 · 看一眼');
+            playPresetVoice('收到，让我看看主人桌前在干嘛！', 'gesture_vision');
+            doVision();
+          } else if (name === 'Closed_Fist') {
+            flashGesture('握拳 · 切模式');
+            applyLayoutMode(layoutMode === 'split' ? 'hud' : 'split');
+            playPresetVoice('主题切换好啦，喜欢这个风格吗？', 'gesture_switch_mode');
+          } else if (name === 'Thumb_Up') {
+            flashGesture('点赞 · 开心');
+            setAction('wave', 6500);
+            playPresetVoice('收到主人的点赞啦，今天继续加油哦！', 'gesture_thumb_up');
+          } else if (name === 'Thumb_Down') {
+            flashGesture('倒赞 · 犯困');
+            setAction('drowsy', 7000);
+            playPresetVoice('唔，被主人嫌弃了，小鱼先趴会儿。', 'gesture_thumb_down');
+          } else if (name === 'Pointing_Up') {
+            flashGesture('指天 · 切倒计时');
+            cdIndex++;
+            renderCountdownCard();
+            playPresetVoice('切到下一条倒计时啦！', 'gesture_next_cd');
+          } else if (name === 'ILoveYou') {
+            flashGesture('比心 · 爱你');
+            setAction('wave', 6500);
+            playPresetVoice('我也超喜欢主人的喵！', 'gesture_iloveyou');
+          }
+        }
+
+        clearInterval(mpLoopTimer);
+        mpLoopTimer = setInterval(() => {
+          if (!gestureEnabled || !mpRecognizer || !camStream || camVideo.readyState < 2) return;
+          if (document.body.classList.contains('dim-mode') || document.body.classList.contains('night-dim')) return;
+          try {
+            const res = mpRecognizer.recognizeForVideo(camVideo, performance.now());
+            const g = res?.gestures?.[0]?.[0];
+            if (g && g.categoryName && g.categoryName !== 'None' && g.score >= 0.72) {
+              if (g.categoryName === lastName) {
+                streak++;
+              } else {
+                lastName = g.categoryName;
+                streak = 1;
+              }
+              const now = Date.now();
+              if (gestureModal.classList.contains('show')) {
+                if (streak >= 1) highlightPracticeCard(g.categoryName);
+              } else if (streak >= 2 && (now - lastFireMs) > 2400) {
+                lastFireMs = now;
+                streak = 0;
+                console.log('[MediaPipe] Gesture fired:', g.categoryName, g.score.toFixed(2));
+                handleGesture(g.categoryName);
+              }
+            } else {
+              lastName = '';
+              streak = 0;
+            }
+          } catch (e) {}
+        }, 250);
+      } catch (err) {
+        console.warn('[MediaPipe] init error:', err);
+        stopMediaPipeGestures();
+      } finally {
+        mpLoading = false;
+      }
+    }
+
+    btnToggleGesture.onclick = () => {
+      if (gestureEnabled) stopMediaPipeGestures();
+      else startMediaPipeGestures();
+    };
+
+    updateGestureToggleUI();
+    if (gestureEnabled) startMediaPipeGestures();
+  </script>
+</body>
+</html>

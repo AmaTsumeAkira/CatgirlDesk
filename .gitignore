@@ -1,0 +1,39 @@
+# Secrets & local runtime data (NEVER commit!)
+config.json
+*.env
+.env*
+*.keystore
+*.jks
+memory/
+notes/
+tts_cache/
+session_history.json
+speakers.json
+faces.json
+reminders.json
+gps_cache.json
+*backup*.json
+
+# Build artifacts & APKs
+android_apk/build/
+android_apk/*.apk
+android_apk/assets/static/
+android_apk/assets/models/
+android_apk/jniLibs/
+
+# Local ML models, toolchains & scratch dirs
+.venv/
+__pycache__/
+*.pyc
+mac_bin/
+tts_models/
+asr_extras/
+sr_demo/
+ui_kit/
+admin_web/node_modules/
+static/assets/videos/*.webm
+
+# OS files
+.DS_Store
+Thumbs.db
+*.idsig
